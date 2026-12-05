@@ -1,19 +1,66 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
-import { monthDays, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
+import { entryPay, itemPayUnit, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
 export function partyJobs(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) {
   return db.jobs
-    .filter((j) => j.date.startsWith(month))
+    .filter((j) => j.date.startsWith(month) && !j.monthlyId) // 月まとめ案件は monthlyLines で別に出す
     .filter((j) => (kind === 'invoice' ? `client:${j.clientId}` === partyKey : payeeOf(db, j.driverId)?.key === partyKey))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.pickupTime || a.dropoffTime).localeCompare(b.pickupTime || b.dropoffTime))
 }
-/** 管理表上の合計（金額＋立替金） */
+/**
+ * 月まとめ案件の帳票の行。請求は先方データ、支払はドライバーごとの配送表の数量から。
+ * 品目ごとに「数量 × 単価」の1行、調整額があれば1行追加。
+ */
+export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string): DocLine[] {
+  const lines: DocLine[] = []
+  for (const r of monthlyRows(db, month)) {
+    /** 稼働した日の範囲（支払はそのドライバーが入った日） */
+    const rangeOf = (driverId?: string) => {
+      const ds = db.jobs.filter((j) => j.monthlyId === r.c.id && j.date.startsWith(month) && (!driverId || j.driverId === driverId)).map((j) => j.date).sort()
+      return ds.length ? (ds.length === 1 ? md(ds[0]) : `${md(ds[0])}〜${md(ds[ds.length - 1])}`) : ''
+    }
+    let date = rangeOf()
+    if (kind === 'invoice') {
+      if (`client:${r.c.clientId}` !== partyKey) continue
+      const e = r.billEntry
+      if (!e) {
+        lines.push({ date, text: `${r.c.name}（先方データ未入力）`, amount: 0 })
+        continue
+      }
+      const before = lines.length
+      for (const it of r.c.items) if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}　${e.qty[it.id].toLocaleString()}${it.unit} × @${it.billUnit.toLocaleString()}`, amount: e.qty[it.id] * it.billUnit })
+      if (e.adjust) lines.push({ date, text: `${r.c.name} 調整${e.note ? `（${e.note}）` : ''}`, amount: e.adjust })
+      if (lines.length === before) lines.push({ date, text: r.c.name, amount: 0 })
+    } else {
+      for (const d of r.drivers) {
+        if (d.payee?.key !== partyKey) continue
+        date = rangeOf(d.driverId)
+        const who = partyKey.startsWith('company:') ? ` ／ ${db.drivers.find((x) => x.id === d.driverId)?.displayName ?? ''}` : ''
+        const e = d.entry
+        if (!e) {
+          lines.push({ date, text: `${r.c.name}（配送表未入力・稼働${d.days}日）${who}`, amount: 0 })
+          continue
+        }
+        for (const it of r.c.items) {
+          const u = itemPayUnit(db, it, d.driverId)
+          if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}　${e.qty[it.id].toLocaleString()}${it.unit} × @${u.toLocaleString()}（稼働${d.days}日）${who}`, amount: e.qty[it.id] * u })
+        }
+        if (e.adjust) lines.push({ date, text: `${r.c.name} 調整${e.note ? `（${e.note}）` : ''}${who}`, amount: e.adjust })
+        if (entryPay(db, r.c, e, d.driverId) === 0 && !e.adjust) lines.push({ date, text: `${r.c.name}（稼働${d.days}日）${who}`, amount: 0 })
+      }
+    }
+  }
+  return lines
+}
+
+/** 管理表上の合計（金額＋立替金。月まとめ案件の実績も含む） */
 export const partyTotal = (db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) =>
-  partyJobs(db, month, kind, partyKey).reduce((s, j) => s + (kind === 'invoice' ? j.billAmount : j.payAmount) + (j.advance ?? 0), 0)
+  partyJobs(db, month, kind, partyKey).reduce((s, j) => s + (kind === 'invoice' ? j.billAmount : j.payAmount) + (j.advance ?? 0), 0) +
+  monthlyLines(db, month, kind, partyKey).reduce((s, l) => s + l.amount, 0)
 
 /**
  * 管理表（その月の案件）から帳票を作る。
@@ -26,7 +73,9 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const c = db.clients.find((x) => `client:${x.id}` === partyKey)
     if (c) to = { name: c.officialName || c.name, honorific: c.honorific || '御中', zip: c.zip ?? '', address: c.address ?? '' }
   } else {
-    const p = jobs.length ? payeeOf(db, jobs[0].driverId) : null
+    // 支払先は担当者から求める（月まとめ案件だけの支払先もあるので、ドライバー一覧から探す）
+    const d = db.drivers.find((x) => payeeOf(db, x.id)?.key === partyKey)
+    const p = d ? payeeOf(db, d.id) : null
     if (p) to = { name: p.officialName ?? p.short, honorific: p.honorific ?? '様', zip: p.zip ?? '', address: p.address ?? '' }
   }
   const amountOf = (j: Job) => (kind === 'invoice' ? j.billAmount : j.payAmount)
@@ -58,6 +107,7 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     if (g.length === 1) return { date, text: `${routeText(j)}${kmText}${whoOf(j)}`, advance, amount }
     return { date, text: `${routeText(j)}　${g.length}回 × @${amountOf(j).toLocaleString()}${kmText}${whoOf(j)}`, advance, amount }
   })
+  lines.unshift(...monthlyLines(db, month, kind, partyKey))
   return {
     id: uid(),
     month,

@@ -246,6 +246,19 @@ tr.done-row td { color: #475569; }
 .ledger .note-input { width: 160px; padding: 3px 6px; }
 .piece-cell { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 .badge.piece { background: #fef3c7; color: #92400e; }
+.badge.monthly { background: #e0e7ff; color: #3730a3; }
+.status-btn.mid { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+span.status-btn { display: inline-block; border: 1px solid #cbd5e1; }
+span.status-btn.on { border-color: #16a34a; }
+.ledger-h { margin: 14px 0 6px; font-size: 14px; }
+.monthly-section { background: #f8faff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 4px 10px 8px; margin-bottom: 8px; }
+.monthly-section .ledger-h { margin-top: 6px; }
+.ledger.monthly td { vertical-align: middle; }
+.ledger.monthly tr.m-head td { border-top: 2px solid #c7d2fe; background: #eef2ff; }
+.item-table input { width: 100%; min-width: 70px; }
+.item-table input.num { width: 90px; }
+.monthly-note { margin: 0; line-height: 1.6; background: #eef2ff; border-color: #c7d2fe; }
+.stat b small { font-size: 12px; color: var(--muted); margin-left: 6px; font-weight: 400; }
 select.send-送付済み { background: #dcfce7; border-color: #16a34a; }
 select.send-保留 { background: #fef3c7; border-color: #f59e0b; }
 tr.self-row td { background: #f0f9ff; }

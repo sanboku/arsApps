@@ -83,6 +83,39 @@ export interface Job {
   done?: boolean
   /** 個配：数量×単価で金額を決める案件。設定時は billAmount / payAmount を自動計算 */
   piece?: Piece
+  /** 月まとめ案件のカード。金額はカードでは持たず、月末に管理表でまとめて入力する */
+  monthlyId?: ID
+}
+
+/**
+ * 月まとめ案件（例：たのめーる配送便）。毎日カードは出すが、精算は月単位。
+ * 支払はドライバーごとに配送表の数量 × 支払単価、請求は先方のデータの数量 × 請求単価で別々に入力する。
+ */
+export interface MonthlyCase {
+  id: ID
+  name: string
+  clientId: ID | null
+  items: MonthlyItem[]
+  note: string
+}
+export interface MonthlyItem {
+  id: ID
+  name: string // 例：小物、大物
+  unit: string // 個 / 件 / 軒 / 口
+  billUnit: number
+  payUnit: number // 支払単価（標準）
+  payByPayee: Record<string, number> // 支払先ごとの支払単価
+}
+/** 月まとめ案件の月ごとの実績。driverId があれば支払（配送表）、null なら請求（先方データ） */
+export interface MonthlyEntry {
+  id: ID
+  month: string
+  caseId: ID
+  driverId: ID | null
+  qty: Record<ID, number> // 品目ID → 数量
+  adjust: number // 調整額（＋−）
+  note: string
+  done: boolean
 }
 
 /** 個配の数量と単価（例：120個 × 請求@100・支払@80） */
@@ -201,6 +234,8 @@ export interface DB {
   memos: Memo[]
   vehicles: Vehicle[]
   rates: Rate[]
+  monthlyCases: MonthlyCase[]
+  monthlyEntries: MonthlyEntry[]
   /** 締めた月（YYYY-MM） */
   closedMonths: string[]
   docs: BillingDoc[]

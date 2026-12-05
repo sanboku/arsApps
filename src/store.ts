@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import JapaneseHolidays from 'japanese-holidays'
-import type { DB, Driver, Job, LeaveKind, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
+import type { DB, Driver, Job, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
 
 // ---- 日付ユーティリティ（ローカル日付を YYYY-MM-DD で扱う） ----
 export const ymd = (d: Date) =>
@@ -141,6 +141,41 @@ export const ratePay = (db: DB, r: Rate, driverId: string | null) => {
   return p?.kind === 'self' ? 0 : payFromRate(r, p?.key)
 }
 
+// ---- 月まとめ案件 ----
+
+/** 品目の支払単価（支払先ごとの単価があればそれ。自社正社員は0） */
+export function itemPayUnit(db: DB, item: MonthlyItem, driverId: string | null) {
+  const p = payeeOf(db, driverId)
+  if (p?.kind === 'self') return 0
+  return p && p.key in item.payByPayee ? item.payByPayee[p.key] : item.payUnit
+}
+/** 実績からの支払額（数量 × 支払単価 ＋ 調整額） */
+export const entryPay = (db: DB, c: MonthlyCase, e: MonthlyEntry | undefined, driverId: string) =>
+  e ? c.items.reduce((s, it) => s + (e.qty[it.id] || 0) * itemPayUnit(db, it, driverId), 0) + (e.adjust || 0) : 0
+/** 実績からの請求額（先方データの数量 × 請求単価 ＋ 調整額） */
+export const entryBill = (c: MonthlyCase, e: MonthlyEntry | undefined) =>
+  e ? c.items.reduce((s, it) => s + (e.qty[it.id] || 0) * it.billUnit, 0) + (e.adjust || 0) : 0
+
+export type MonthlyDriverRow = { driverId: string; days: number; entry?: MonthlyEntry; pay: number; payee: Payee | null }
+export type MonthlyRow = { c: MonthlyCase; days: number; unassigned: number; drivers: MonthlyDriverRow[]; billEntry?: MonthlyEntry; bill: number }
+
+/** その月の月まとめ案件ごとの集計（稼働日数は予定表のカードの数） */
+export function monthlyRows(db: DB, month: string): MonthlyRow[] {
+  return db.monthlyCases
+    .map((c) => {
+      const jobs = db.jobs.filter((j) => j.monthlyId === c.id && j.date.startsWith(month))
+      const ents = db.monthlyEntries.filter((e) => e.caseId === c.id && e.month === month)
+      const ids = [...new Set([...jobs.map((j) => j.driverId), ...ents.map((e) => e.driverId)].filter((x): x is string => !!x))]
+      const drivers = ids.map((id) => {
+        const entry = ents.find((e) => e.driverId === id)
+        return { driverId: id, days: jobs.filter((j) => j.driverId === id).length, entry, pay: entryPay(db, c, entry, id), payee: payeeOf(db, id) }
+      })
+      const billEntry = ents.find((e) => !e.driverId)
+      return { c, days: jobs.length, unassigned: jobs.filter((j) => !j.driverId).length, drivers, billEntry, bill: entryBill(c, billEntry) }
+    })
+    .filter((r) => r.days > 0 || r.billEntry || r.drivers.length > 0)
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   companyName: '株式会社サンプル運送',
   zip: '000-0000',
@@ -224,6 +259,16 @@ function seed(): DB {
       { id: 'r3', name: 'D食品 冷凍便', clientId: 'k4', from: '', to: '', billAmount: 22000, payDefault: 17000, payByPayee: {}, distance: 50, note: '' },
       { id: 'r4', name: 'C通販 個配', clientId: 'k3', from: '', to: '', billAmount: 100, payDefault: 80, payByPayee: { 'company:c2': 75 }, note: '1個あたり。F急便は75円', mode: 'piece', unit: '個' },
     ],
+    monthlyCases: [
+      {
+        id: 'm1', name: 'C通販 配送便', clientId: 'k3', note: '平日毎日。配送表を月末に提出してもらい精算',
+        items: [
+          { id: 'i1', name: '小物', unit: '個', billUnit: 120, payUnit: 100, payByPayee: { 'company:c2': 95 } },
+          { id: 'i2', name: '大物', unit: '件', billUnit: 350, payUnit: 300, payByPayee: {} },
+        ],
+      },
+    ],
+    monthlyEntries: [],
     closedMonths: [],
     docs: [],
     settings: DEFAULT_SETTINGS,
@@ -253,9 +298,11 @@ function seed(): DB {
   series('regular', { ...weekdays, dows: [1, 3, 5] }, { driverId: 'd3', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['千葉市内'], pickupTime: '09:00', billAmount: 16000, payAmount: 12000, distance: 35 })
   series('regular', { ...weekdays, dows: [2, 4] }, { driverId: 'd7', clientId: 'k4', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00', billAmount: 22000, payAmount: 17000, distance: 50, advance: 800, rateId: 'r3' })
 
-  // 個配（数量×単価）：F急便の小林さんが火木土。数量は実績のある過去日だけ入れておく
-  series('regular', { ...weekdays, dows: [2, 4, 6] }, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 個配（市川エリア）'], dropoffs: [], pickupTime: '10:00', rateId: 'r4', piece: { unit: '個', qty: 0, billUnit: 100, payUnit: 75 } })
-  db.jobs = db.jobs.map((j, i) => (j.piece && j.date < today() ? withPiece({ ...j, piece: { ...j.piece, qty: 110 + ((i * 17) % 60) } }) : j))
+  // 月まとめ案件：C通販の配送便を F急便の小林さんが平日毎日。金額はカードに持たず、月末に配送表の数量で精算
+  series('fixed', weekdays, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 配送便'], dropoffs: [], pickupTime: '10:00', monthlyId: 'm1' })
+  db.monthlyEntries.push(
+    { id: uid(), month: m0.slice(0, 7), caseId: 'm1', driverId: 'd8', qty: { i1: 1850, i2: 42 }, adjust: 0, note: '配送表（前半分）', done: false },
+  )
 
   // 単発の案件
   const gid = uid()
@@ -290,7 +337,7 @@ const load = (): DB => {
     // 古い形式のデータは使わないので消しておく
     for (const old of ['arsapps-db-v1', 'arsapps-db-v2']) localStorage.removeItem(old)
     const raw = localStorage.getItem(KEY)
-    if (raw) return { memos: [], rates: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, ...JSON.parse(raw) } // 後から追加した項目は既定値で補う
+    if (raw) return { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, ...JSON.parse(raw) } // 後から追加した項目は既定値で補う
   } catch {
     /* noop */
   }

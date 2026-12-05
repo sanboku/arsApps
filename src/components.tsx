@@ -117,6 +117,17 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   }
   /** 単価適用中に担当者を変えたら、支払先に応じた支払額に更新 */
   const setDriver = (driverId: string | null) => setJob((j) => repriceForDriver(db, j, driverId))
+  /** 単価・精算方法の選択（"r:単価ID" / "m:月まとめ案件ID" / 手入力） */
+  const setPricing = (v: string) => {
+    const [t, id] = v.split(':')
+    if (t === 'm') {
+      const c = db.monthlyCases.find((x) => x.id === id)
+      // 月まとめ案件のカードは金額を持たない（月末に管理表で入力）
+      return setJob((j) => ({ ...j, monthlyId: id, clientId: c?.clientId ?? j.clientId, rateId: undefined, piece: undefined, billAmount: 0, payAmount: 0, advance: undefined }))
+    }
+    setJob((j) => ({ ...j, monthlyId: undefined }))
+    applyRate(t === 'r' ? id : '')
+  }
   /** 個配の切り替えと入力（数量×単価で金額を自動計算） */
   const togglePiece = (on: boolean) => setJob((j) => (on ? withPiece({ ...j, piece: { unit: '個', qty: 0, billUnit: 0, payUnit: 0 } }) : { ...j, piece: undefined }))
   const setPiece = (patch: Partial<Piece>) => setJob((j) => withPiece({ ...j, piece: { ...j.piece!, ...patch } }))
@@ -272,20 +283,33 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           </label>
         </div>
         <div className="grid3 rate-row">
-          <label className="field"><span>単価マスタ（金額を自動入力）</span>
-            <select value={job.rateId ?? ''} onChange={(e) => applyRate(e.target.value)}>
-              <option value="">（使わない・手入力）</option>
-              {rateOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              {rate && !rateOptions.includes(rate) && <option value={rate.id}>{rate.name}（期間外）</option>}
+          <label className="field"><span>単価・精算方法</span>
+            <select value={job.monthlyId ? `m:${job.monthlyId}` : job.rateId ? `r:${job.rateId}` : ''} onChange={(e) => setPricing(e.target.value)}>
+              <option value="">（手入力）</option>
+              <optgroup label="単価マスタ（金額を自動入力）">
+                {rateOptions.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
+                {rate && !rateOptions.includes(rate) && <option value={`r:${rate.id}`}>{rate.name}（期間外）</option>}
+              </optgroup>
+              {db.monthlyCases.length > 0 && (
+                <optgroup label="月まとめ案件（月末に数量で精算）">
+                  {db.monthlyCases.map((c) => <option key={c.id} value={`m:${c.id}`}>📅 {c.name}</option>)}
+                </optgroup>
+              )}
             </select>
           </label>
           <label className="field"><span>距離(km)</span>
             <input type="number" min={0} value={job.distance ?? ''} placeholder="後から入力可" onChange={(e) => set('distance', e.target.value === '' ? undefined : +e.target.value)} />
           </label>
           <label className="field"><span>立替金(円・税込)</span>
-            <input type="number" min={0} value={job.advance ?? ''} placeholder="高速代など" onChange={(e) => set('advance', e.target.value === '' ? undefined : +e.target.value)} />
+            <input type="number" min={0} disabled={!!job.monthlyId} value={job.advance ?? ''} placeholder={job.monthlyId ? '月末に調整額で' : '高速代など'} onChange={(e) => set('advance', e.target.value === '' ? undefined : +e.target.value)} />
           </label>
         </div>
+        {job.monthlyId ? (
+          <p className="boxed small monthly-note">
+            📅 月まとめ案件のカードです。金額はカードでは入力せず、月末に「請求・支払管理 › 管理表」の<b>月まとめ案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
+          </p>
+        ) : (
+          <>
         <div className="piece-toggle">
           <label className="inline small"><input type="checkbox" checked={!!job.piece} onChange={(e) => togglePiece(e.target.checked)} />個配（数量 × 単価で計算）</label>
           {job.piece && <span className="small muted">請求 {yen(job.billAmount)} ／ 支払 {yen(job.payAmount)}</span>}
@@ -326,6 +350,8 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
               <input type="number" min={0} value={job.payAmount} onChange={(e) => set('payAmount', +e.target.value)} />
             </label>
           </div>
+        )}
+          </>
         )}
         <div className="field">
           <span>カードの色（「自動」は請求先の色）</span>
