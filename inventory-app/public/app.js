@@ -130,6 +130,18 @@ const todayISO = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+/** バーコードを読み取り、品目を返す(読めなかった・見つからなかった場合は null) */
+async function scanProduct() {
+  const code = await window.scanBarcode();
+  if (!code) return null;
+  try {
+    return await api('GET', `/api/products/lookup?code=${encodeURIComponent(code)}`);
+  } catch (err) {
+    toast(err.message, true);
+    return null;
+  }
+}
+
 /* ---------- マスタのキャッシュ ---------- */
 const masters = { locations: [], products: [], customers: [], employees: [] };
 const activeOnly = (list) => list.filter((x) => x.active);
@@ -158,7 +170,10 @@ function lineEditor(container, initial, { withPrice = false, onChange = () => {}
       ? '<p class="muted">明細がありません</p>'
       : lines.map((l, i) => `
         <div class="row line-grid" data-i="${i}" style="margin-bottom:8px">
-          <select data-f="product_id" style="flex:2;min-width:200px">${productOptions(l.product_id)}</select>
+          <div class="scan-field" style="flex:2;min-width:200px">
+            <select data-f="product_id">${productOptions(l.product_id)}</select>
+            <button type="button" class="ghost small" data-scan="${i}" aria-label="バーコードを読む">読取</button>
+          </div>
           <input type="number" min="1" step="1" data-f="qty" value="${esc(l.qty)}" aria-label="数量">
           ${withPrice ? `<input type="number" min="0" step="1" data-f="unit_price" value="${esc(l.unit_price)}" aria-label="単価">` : ''}
           <button type="button" class="ghost small danger" data-remove="${i}">削除</button>
@@ -185,6 +200,18 @@ function lineEditor(container, initial, { withPrice = false, onChange = () => {}
     onChange();
   });
   container.addEventListener('click', (e) => {
+    const scanBtn = e.target.closest('[data-scan]');
+    if (scanBtn) {
+      const i = Number(scanBtn.dataset.scan);
+      scanProduct().then((p) => {
+        if (!p) return;
+        lines[i].product_id = String(p.id);
+        if (withPrice) lines[i].unit_price = p.unit_price;
+        render();
+        onChange();
+      });
+      return;
+    }
     const btn = e.target.closest('[data-remove]');
     if (!btn) return;
     lines.splice(Number(btn.dataset.remove), 1);
@@ -242,7 +269,7 @@ async function renderStock(view) {
       <h2>入庫・在庫調整</h2>
       <form id="adjust-form" class="grid" style="grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); align-items:end">
         <label>拠点<select name="location_id" required>${options(activeOnly(locs), '', (l) => l.name, '拠点を選択')}</select></label>
-        <label>品目<select name="product_id" required>${options(activeOnly(s.products), '', (p) => `${p.sku} ${p.name}`, '品目を選択')}</select></label>
+        <label>品目<div class="scan-field"><select name="product_id" required>${options(activeOnly(s.products), '', (p) => `${p.sku} ${p.name}`, '品目を選択')}</select><button type="button" class="ghost small" id="adjust-scan" aria-label="バーコードを読む">読取</button></div></label>
         <label>数量(マイナスで減少)<input type="number" name="qty" step="1" required></label>
         <label>備考<input type="text" name="note" maxlength="500"></label>
         <div><button type="submit">登録</button></div>
@@ -267,6 +294,11 @@ async function renderStock(view) {
         <tbody id="movement-rows"><tr><td colspan="6" class="muted">読み込み中…</td></tr></tbody>
       </table></div>
     </section>`;
+
+  $('#adjust-scan').addEventListener('click', async () => {
+    const p = await scanProduct();
+    if (p) $('#adjust-form select[name=product_id]').value = String(p.id);
+  });
 
   $('#adjust-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -598,10 +630,11 @@ const MASTER_DEFS = {
   },
   products: {
     title: '品目', endpoint: '/api/products', items: () => masters.products,
-    columns: [['sku', 'SKU'], ['name', '品名'], ['unit', '単位'], ['unit_price', '標準単価', (v) => yen(v)]],
+    columns: [['sku', 'SKU'], ['name', '品名'], ['barcode', 'バーコード'], ['unit', '単位'], ['unit_price', '標準単価', (v) => yen(v)]],
     fields: [
       { name: 'sku', label: 'SKU', required: true, max: 40 },
       { name: 'name', label: '品名', required: true, max: 100 },
+      { name: 'barcode', label: 'バーコード(任意・英数字)', max: 20, inputmode: 'text' },
       { name: 'unit', label: '単位', max: 10, placeholder: '個' },
       { name: 'unit_price', label: '標準単価(円)', type: 'number', min: 0 },
     ],

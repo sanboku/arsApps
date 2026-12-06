@@ -60,7 +60,18 @@ function readBody(req) {
   });
 }
 
+// バーコード読み取りライブラリ(npm の配布ファイルをそのまま配る)
+const ZXING_FILE = path.join(__dirname, '..', 'node_modules', '@zxing', 'library', 'umd', 'index.min.js');
+
 function serveStatic(res, pathname) {
+  if (pathname === '/vendor/zxing.js') {
+    fs.readFile(ZXING_FILE, (err, data) => {
+      if (err) return res.writeHead(404).end('Not Found');
+      res.writeHead(200, { 'Content-Type': MIME['.js'] });
+      return res.end(data);
+    });
+    return;
+  }
   const requested = pathname === '/' ? '/index.html' : pathname;
   const file = path.normalize(path.join(PUBLIC_DIR, requested));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) {

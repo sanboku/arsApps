@@ -33,6 +33,22 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <dialog id="scan-dialog">
+    <div class="scan-box">
+      <h2>バーコードを読み取る</h2>
+      <video id="scan-video" playsinline muted autoplay></video>
+      <p id="scan-status" class="muted"></p>
+      <form id="scan-manual" class="row">
+        <input name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+          placeholder="コードを入力(スキャナー可)" aria-label="コードを入力">
+        <button type="submit">確定</button>
+      </form>
+      <div class="row"><span class="spacer"></span>
+        <button type="button" class="ghost" id="scan-cancel">キャンセル</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="pin-dialog">
     <form id="pin-form" class="dialog-form">
       <h2>PINを変更</h2>
@@ -54,6 +70,7 @@
     <div id="invoice-print"></div>
   </dialog>
 
+  <script src="/scanner.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

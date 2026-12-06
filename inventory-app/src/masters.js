@@ -1,6 +1,6 @@
 'use strict';
 
-const { conflict, notFound } = require('./errors');
+const { badRequest, conflict, notFound } = require('./errors');
 const v = require('./validate');
 
 /** 一意制約違反(23505)を分かりやすいメッセージに変換する */
@@ -56,6 +56,25 @@ function findProduct(db, id) {
   return requireRow(db, 'products', v.id(id, '品目'), '品目');
 }
 
+/** バーコードは英数字・ハイフンのみ。空欄は未設定(NULL)にする */
+function parseBarcode(value) {
+  const code = v.text(value, 'バーコード', { max: 20 });
+  if (code === '') return null;
+  if (!/^[A-Za-z0-9-]+$/.test(code)) throw badRequest('バーコードは英数字とハイフンのみ使えます');
+  return code;
+}
+
+/** 読み取った値から品目を探す。SKU か バーコードに一致し、有効な品目のみ */
+async function findProductByCode(db, value) {
+  const code = v.text(value, 'コード', { required: true, max: 40 });
+  const row = await db.get(
+    'SELECT * FROM products WHERE active = TRUE AND (sku = ? OR barcode = ?) ORDER BY id LIMIT 1',
+    [code, code]
+  );
+  if (!row) throw notFound(`品目が見つかりません: ${code}`);
+  return row;
+}
+
 async function saveProduct(db, input, id = null) {
   const data = {
     sku: v.text(input.sku, 'SKU', { required: true, max: 40 }),
@@ -63,18 +82,19 @@ async function saveProduct(db, input, id = null) {
     unit: v.text(input.unit, '単位', { max: 10 }) || '個',
     unit_price: v.integer(input.unit_price ?? 0, '標準単価', { min: 0 }),
     active: input.active !== false,
+    barcode: parseBarcode(input.barcode),
   };
-  return uniqueGuard('SKUが重複しています', async () => {
+  return uniqueGuard('SKUまたはバーコードが重複しています', async () => {
     if (id == null) {
       const row = await db.get(
-        'INSERT INTO products (sku, name, unit, unit_price, active) VALUES (?, ?, ?, ?, ?) RETURNING id',
-        [data.sku, data.name, data.unit, data.unit_price, data.active]
+        'INSERT INTO products (sku, name, unit, unit_price, active, barcode) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        [data.sku, data.name, data.unit, data.unit_price, data.active, data.barcode]
       );
       return requireRow(db, 'products', row.id, '品目');
     }
     await requireRow(db, 'products', id, '品目');
-    await db.run('UPDATE products SET sku = ?, name = ?, unit = ?, unit_price = ?, active = ? WHERE id = ?', [
-      data.sku, data.name, data.unit, data.unit_price, data.active, id,
+    await db.run('UPDATE products SET sku = ?, name = ?, unit = ?, unit_price = ?, active = ?, barcode = ? WHERE id = ?', [
+      data.sku, data.name, data.unit, data.unit_price, data.active, data.barcode, id,
     ]);
     return requireRow(db, 'products', id, '品目');
   });
@@ -109,6 +129,6 @@ async function saveCustomer(db, input, id = null) {
 module.exports = {
   requireRow,
   listLocations, saveLocation,
-  listProducts, findProduct, saveProduct,
+  listProducts, findProduct, findProductByCode, saveProduct,
   listCustomers, saveCustomer,
 };

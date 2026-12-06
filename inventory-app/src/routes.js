@@ -36,6 +36,7 @@ function buildRoutes() {
 
   // 品目
   add('GET', /^\/api\/products$/, (db, c) => masters.listProducts(db, { includeInactive: c.query.get('all') === '1' }));
+  add('GET', /^\/api\/products\/lookup$/, (db, c) => masters.findProductByCode(db, c.query.get('code')));
   addAdmin('POST', /^\/api\/products$/, (db, c) => masters.saveProduct(db, c.body), 201);
   addAdmin('PUT', /^\/api\/products\/(\d+)$/, (db, c) => masters.saveProduct(db, c.body, Number(c.params[0])));
 

@@ -173,3 +173,11 @@ input:disabled { opacity: .6; }
 /* hidden 属性を、表示用のクラス(row など)より優先させる */
 [hidden] { display: none !important; }
 .auth-card input, .auth-card select { width: 100%; }
+
+/* バーコード読み取り */
+.scan-box { padding: 16px; display: grid; gap: 10px; width: min(440px, 92vw); }
+.scan-box h2 { margin: 0; }
+#scan-video { width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: var(--radius); object-fit: cover; }
+#scan-manual input { flex: 1; min-width: 0; font-size: 16px; }
+.scan-field { display: flex; gap: 6px; align-items: stretch; }
+.scan-field select { flex: 1; min-width: 0; }

@@ -111,6 +111,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   employee_id INTEGER NOT NULL REFERENCES employees(id),
   expires_at  TEXT NOT NULL
 );
+-- 既存DBにも追加されるよう ADD COLUMN IF NOT EXISTS を使う
+ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
 `;
 
 

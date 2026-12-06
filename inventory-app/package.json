@@ -16,6 +16,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.0",
+    "@zxing/library": "^0.21.3",
     "pg": "^8.23.1"
   },
   "devDependencies": {

@@ -53,6 +53,13 @@ async function main() {
     fs.copyFileSync(path.join(pgliteDir, file), path.join(dist, file));
   }
 
+  // バーコード読み取りライブラリ(読み取り画面を開いたときだけ読み込まれる)
+  fs.mkdirSync(path.join(dist, 'vendor'), { recursive: true });
+  fs.copyFileSync(
+    path.join(root, 'node_modules', '@zxing', 'library', 'umd', 'index.min.js'),
+    path.join(dist, 'vendor', 'zxing.js')
+  );
+
   // ブラウザ用の読み込みを app.js より前に差し込む
   const indexPath = path.join(dist, 'index.html');
   const html = fs.readFileSync(indexPath, 'utf8');

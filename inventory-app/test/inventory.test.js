@@ -233,3 +233,33 @@ describe('入庫・在庫調整', () => {
     await assert.rejects(() => stock.adjust(db, { location_id: osaka, product_id: pen, qty: 0 }), (e) => e.status === 400);
   });
 });
+
+describe('バーコード', () => {
+  test('バーコードは任意で、空欄なら未設定(NULL)になる', async () => {
+    const p = await masters.saveProduct(db, { sku: 'NB-1', name: '無し', unit_price: 1 });
+    assert.equal(p.barcode, null);
+    const q = await masters.saveProduct(db, { sku: 'NB-2', name: '有り', barcode: '4901234567894' });
+    assert.equal(q.barcode, '4901234567894');
+  });
+
+  test('同じバーコードを複数の品目に付けると 409', async () => {
+    await masters.saveProduct(db, { sku: 'BC-1', name: 'A', barcode: '4900000000011' });
+    await assert.rejects(
+      () => masters.saveProduct(db, { sku: 'BC-2', name: 'B', barcode: '4900000000011' }),
+      (e) => e.status === 409
+    );
+  });
+
+  test('バーコードに使えない文字は 400', async () => {
+    await assert.rejects(() => masters.saveProduct(db, { sku: 'BC-3', name: 'C', barcode: '49 01' }), (e) => e.status === 400);
+  });
+
+  test('SKU またはバーコードで品目を探せる。無効な品目は探せない', async () => {
+    await masters.saveProduct(db, { sku: 'FIND-1', name: '探す', barcode: '4900000000028' });
+    assert.equal((await masters.findProductByCode(db, 'FIND-1')).sku, 'FIND-1');
+    assert.equal((await masters.findProductByCode(db, '4900000000028')).sku, 'FIND-1');
+    await assert.rejects(() => masters.findProductByCode(db, 'NOPE'), (e) => e.status === 404);
+    await masters.saveProduct(db, { sku: 'FIND-1', name: '探す', barcode: '4900000000028', active: false }, (await masters.findProduct(db, (await db.get("SELECT id FROM products WHERE sku = 'FIND-1'")).id)).id);
+    await assert.rejects(() => masters.findProductByCode(db, '4900000000028'), (e) => e.status === 404);
+  });
+});
