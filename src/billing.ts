@@ -74,3 +74,46 @@ export function monthSummary(db: DB, month: string) {
 export const payeeList = (db: DB): Payee[] => [...new Map(db.drivers.map((d) => payeeOf(db, d.id)).filter((p): p is Payee => !!p).map((p) => [p.key, p])).values()]
 
 export type { MonthlyRow }
+
+/** 社員1人分の売上 */
+export type EmployeeSales = {
+  driverId: string
+  name: string
+  count: number // 日々の案件の件数
+  distance: number
+  advance: number
+  bill: number // 日々の案件の売上（請求額）
+  monthlyDays: number // 月末集計案件の稼働日数
+  monthlyBill: number // 月末集計案件の売上（案件の請求額を稼働日数で按分）
+  total: number
+}
+
+/**
+ * 自社正社員ごとの売上（税抜）。社員は支払がないので、請求額をそのまま売上として集計する。
+ * 月末集計案件は請求額が案件全体の金額なので、稼働日数の割合で各社員に按分する。
+ */
+export function employeeSales(db: DB, month: string): EmployeeSales[] {
+  const { mrows, monthJobs } = monthSummary(db, month)
+  return db.drivers
+    .filter((d) => d.kind === 'employee')
+    .map((d) => {
+      const jobs = monthJobs.filter((j) => j.driverId === d.id)
+      const shares = mrows.map((r) => {
+        const me = r.drivers.find((x) => x.driverId === d.id)
+        return { days: me?.days ?? 0, bill: me && r.days ? Math.round((r.bill * me.days) / r.days) : 0 }
+      })
+      const bill = jobs.reduce((s, j) => s + j.billAmount, 0)
+      const monthlyBill = shares.reduce((s, x) => s + x.bill, 0)
+      return {
+        driverId: d.id,
+        name: d.displayName,
+        count: jobs.length,
+        distance: jobs.reduce((s, j) => s + (j.distance ?? 0), 0),
+        advance: jobs.reduce((s, j) => s + (j.advance ?? 0), 0),
+        bill,
+        monthlyDays: shares.reduce((s, x) => s + x.days, 0),
+        monthlyBill,
+        total: bill + monthlyBill,
+      }
+    })
+}

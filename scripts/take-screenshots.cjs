@@ -100,6 +100,10 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await p.setViewportSize({ width: 1366, height: 768 })
   await p.click('text=← 閉じる')
 
+  await p.goto(`${URL}/#employee`)
+  await p.waitForSelector('.sales-table')
+  await shot(p, 'employee-sales.png')
+
   await p.goto(`${URL}/#vehicles`)
   await p.waitForTimeout(300)
   await shot(p, 'vehicles.png')

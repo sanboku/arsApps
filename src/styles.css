@@ -355,6 +355,11 @@ tr.self-row td { background: #f0f9ff; }
 tr.warn-row td { background: #fffbeb; }
 input:disabled, select:disabled { background: #f3f4f6; color: #374151; }
 button:disabled { opacity: .45; cursor: not-allowed; }
+.sales-table td, .sales-table th { vertical-align: middle; white-space: nowrap; }
+.sales-table tfoot th { background: #fafbfe; color: var(--text); border-top: 1px solid var(--line-strong); }
+.sales-table .cur { background: #f6f9ff; }
+.sales-table .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; min-width: 70px; }
+.sales-table .bar span { display: block; height: 100%; border-radius: 2px; background: var(--primary); }
 .client-table input { min-width: 120px; width: 100%; }
 .client-table input.zip { min-width: 90px; width: 90px; }
 .client-table input[type='color'] { min-width: 0; width: 36px; }
