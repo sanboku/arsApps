@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
-import { entryPay, itemPayUnit, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
+import { entryPay, itemPayUnit, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
@@ -102,7 +102,8 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const advance = g.reduce((s, x) => s + (x.advance ?? 0), 0)
     const amount = g.reduce((s, x) => s + amountOf(x), 0)
     const kmText = km ? `（${g.length > 1 ? '計' : ''}${km.toLocaleString()}km）` : ''
-    const date = g.length === 1 ? md(j.date) : `${md(j.date)}〜${md(g[g.length - 1].date)}`
+    // 複数日の案件は最終日まで（例：12/15〜12/17）
+    const date = g.length === 1 ? ((j.days ?? 1) > 1 ? `${md(j.date)}〜${md(jobEnd(j))}` : md(j.date)) : `${md(j.date)}〜${md(jobEnd(g[g.length - 1]))}`
     if (j.piece) {
       const qty = g.reduce((s, x) => s + (x.piece?.qty ?? 0), 0)
       const worked = g.filter((x) => (x.piece?.qty ?? 0) > 0).length // 数量が入っている日だけ数える

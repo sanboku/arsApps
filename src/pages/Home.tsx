@@ -1,6 +1,6 @@
 import type { Store } from '../store'
 import { Icon } from '../icons'
-import { addDays, daysUntil, fmtMD, routeText, today, weekStart } from '../store'
+import { addDays, covers, daysUntil, fmtMD, routeText, today, weekStart } from '../store'
 
 const TILES = [
   { key: 'schedule', title: '案件予定表', desc: 'ドライバー×日付で案件を管理' },
@@ -21,7 +21,7 @@ export default function Home({ store }: { store: Store }) {
   const t = today()
   const ws = weekStart(t)
   const we = addDays(ws, 6)
-  const todayJobs = db.jobs.filter((j) => j.date === t)
+  const todayJobs = db.jobs.filter((j) => covers(j, t)) // 複数日の案件は期間中ずっと数える
   const unassigned = db.jobs.filter((j) => !j.driverId && j.date >= t && j.date <= we)
   const inspections = [...db.vehicles]
     .sort((a, b) => a.inspectionDate.localeCompare(b.inspectionDate))

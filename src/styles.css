@@ -191,6 +191,13 @@ tr.clickable { cursor: pointer; }
 .sched td.leave.leave-request { background: repeating-linear-gradient(45deg, #f5f3ff, #f5f3ff 6px, #ede9fe 6px, #ede9fe 12px); }
 .leave-count { font-size: 10px; color: var(--muted); font-weight: 400; white-space: nowrap; margin-top: 2px; }
 .job.dim { opacity: .2; }
+/* 複数日の案件：初日のマスから日数分の幅に伸ばし、ほかのマスでは同じ高さを空ける */
+.lane { height: 22px; margin: 1px 0; }
+.job.span { position: relative; z-index: 1; height: 22px; margin: 0; }
+.job.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.job.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.job.cont-left::before { content: '‹'; font-weight: 700; flex-shrink: 0; }
+.job.cont-right::after { content: '›'; font-weight: 700; flex-shrink: 0; margin-left: auto; }
 .search-panel { margin-bottom: 10px; padding: 10px; }
 .search-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto auto; gap: 8px; align-items: center; }
 .search-results { max-height: 240px; overflow: auto; border-top: 1px solid var(--line); }
@@ -241,7 +248,8 @@ tr.clickable { cursor: pointer; }
 .job-form > .note-field, .job-form > .actions, .job-form > .job-form-header { grid-column: 1 / -1; }
 .reg-tabs { align-self: start; justify-self: start; }
 .job-form .rate-row { grid-template-columns: 2fr 1fr 1fr; }
-.grid-date-row { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 12px; }
+.grid-date-row { display: grid; grid-template-columns: 1.7fr 1fr 1.8fr 0.8fr; gap: 10px; }
+.grid-date-row.edit { grid-template-columns: 1.7fr 1fr 2.6fr; }
 .case-bill { margin-top: 4px; white-space: nowrap; }
 .piece-toggle { display: flex; justify-content: space-between; align-items: center; margin-bottom: -4px; }
 .amount-row { display: grid; gap: 8px; }
@@ -310,7 +318,7 @@ tr.clickable { cursor: pointer; }
   .sched col.c-name { width: 96px; }
   .search-grid { grid-template-columns: 1fr 1fr; }
   .job-form { grid-template-columns: 1fr; }
-  .grid-date-row { grid-template-columns: 1fr 1fr; }
+  .grid-date-row, .grid-date-row.edit { grid-template-columns: 1fr 1fr; }
   .search-grid > input:first-child { grid-column: 1 / -1; }
   .sched th.sticky { font-size: 12px; }
   .sched th.sticky2 { left: 96px; }

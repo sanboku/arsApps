@@ -43,6 +43,13 @@ export const monthDays = (s: string) => {
   return Array.from({ length: n }, (_, i) => addDays(first, i))
 }
 
+/** 案件の最終日（複数日の案件は初日から days 日目） */
+export const jobEnd = (j: Pick<Job, 'date' | 'days'>) => ((j.days ?? 1) > 1 ? addDays(j.date, (j.days ?? 1) - 1) : j.date)
+/** 案件がその日にかかっているか（複数日の案件は期間中ずっと） */
+export const covers = (j: Pick<Job, 'date' | 'days'>, d: string) => j.date <= d && d <= jobEnd(j)
+/** 日付の表示（複数日の案件は「12/15(火)〜12/17(木)」） */
+export const jobDateText = (j: Pick<Job, 'date' | 'days'>) => ((j.days ?? 1) > 1 ? `${fmtMD(j.date)}〜${fmtMD(jobEnd(j))}` : fmtMD(j.date))
+
 /** 午前/午後の判定（時間未設定は午前扱い） */
 export const isPM = (j: Job) => (j.pickupTime || j.dropoffTime || '00:00') >= '12:00'
 /** 時間の早い順（時間未設定は先頭） */

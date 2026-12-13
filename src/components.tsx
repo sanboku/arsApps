@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, emptyJob, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
+import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, covers, emptyJob, fmtMD, jobEnd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -208,9 +208,11 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
     if (!clean.pickups.length) return alert('積み地（または業務名）を入力してください')
     if (locked || isClosed(db, clean.date)) return alert('締め済みの月の案件は登録・変更できません。管理表で締めを解除してください。')
     if (!validateRule()) return
-    if (clean.driverId && db.leaves.some((l) => l.driverId === clean.driverId && l.date === clean.date)) {
+    // 休暇の日にかかっていないか（複数日の案件は期間中すべて）
+    const offDay = clean.driverId ? db.leaves.find((l) => l.driverId === clean.driverId && covers(clean, l.date)) : undefined
+    if (offDay) {
       const name = db.drivers.find((d) => d.id === clean.driverId)?.displayName
-      if (!confirm(`${name} さんは ${clean.date} が休暇です。このまま保存しますか？`)) return
+      if (!confirm(`${name} さんは ${offDay.date} が休暇です。このまま保存しますか？`)) return
     }
 
     if (isNew) {
@@ -319,9 +321,15 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
       <div className="job-form">
       {header && <div className="job-form-header">{header}</div>}
       <div className="form col">
-        <div className={isNew ? 'grid-date-row' : 'grid2'}>
-          <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : ''}</span>
+        <div className={isNew ? 'grid-date-row' : 'grid-date-row edit'}>
+          <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : (job.days ?? 1) > 1 ? '（初日）' : ''}</span>
             <input type="date" value={job.date} onChange={(e) => set('date', e.target.value)} />
+          </label>
+          <label className="field" title="1日で終わらない案件は日数を入れると、予定表で日をまたいで表示されます"><span>日数{(job.days ?? 1) > 1 ? `（〜${fmtMD(jobEnd(job))}）` : ''}</span>
+            <NumInput value={job.days ?? 1} onChange={(e) => {
+              const n = Math.min(31, Math.max(1, Math.round(+e.target.value) || 1)) // 1〜31日
+              set('days', n > 1 ? n : undefined)
+            }} />
           </label>
           <label className="field"><span>担当者{isNew ? (vehicles > 1 ? '（1台目）' : '') : siblings.length > 0 || extra.length > 0 ? `（${job.groupIndex ?? 1}台目）` : ''}</span>
             <select value={job.driverId ?? ''} onChange={(e) => setDriver(e.target.value || null)}>

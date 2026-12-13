@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Store } from '../store'
-import { LEAVE_LABEL, addDays, byTime, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
+import { LEAVE_LABEL, addDays, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { JobForm, MemoForm, Modal } from '../components'
 import { useCrumb } from '../crumb'
@@ -41,7 +41,8 @@ export default function Schedule({ store }: { store: Store }) {
   const days = mode === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i)) : monthDays(cursor)
   const start = days[0]
   const end = days[days.length - 1]
-  const rangeJobs = db.jobs.filter((j) => j.date >= start && j.date <= end)
+  // 表示範囲にかかる案件（複数日の案件は、始まりが範囲より前でも期間が重なれば対象）
+  const rangeJobs = db.jobs.filter((j) => j.date <= end && jobEnd(j) >= start)
   const rangeMemos = db.memos.filter((m) => m.date >= start && m.date <= end)
   const busy = new Set([...rangeJobs.map((j) => j.driverId), ...rangeMemos.map((m) => m.driverId)])
   const visible = (id: string) => showHidden || busy.has(id) || db.drivers.find((d) => d.id === id)?.showOnCalendar
@@ -86,12 +87,32 @@ export default function Schedule({ store }: { store: Store }) {
     row.kind === 'none' ? !driverId : row.kind === 'driver' ? driverId === row.driverId : row.driverIds.includes(driverId ?? '')
   /** セル内の案件とメモ（時間の早い順、時間未設定は先頭） */
   const itemsIn = (row: Row, date: string): Item[] => {
-    const jobs = rangeJobs.filter((j) => j.date === date && inRow(row, j.driverId)).sort(byTime)
+    // 複数日の案件は laneLayout で別に描くので、ここは1日だけの案件
+    const jobs = rangeJobs.filter((j) => j.date === date && (j.days ?? 1) <= 1 && inRow(row, j.driverId)).sort(byTime)
     const memos = rangeMemos.filter((m) => m.date === date && inRow(row, m.driverId))
     return [
       ...jobs.map((j) => ({ kind: 'job' as const, j, time: j.pickupTime || j.dropoffTime })),
       ...memos.map((m) => ({ kind: 'memo' as const, m, time: m.time })),
     ].sort((a, b) => a.time.localeCompare(b.time))
+  }
+  /**
+   * 複数日の案件の「段」の割り当て（行×AM/PMごと）。重ならない案件は同じ段に入れ、
+   * どの日のマスでも同じ高さに並ぶようにする（カードは初日のマスから横に伸ばして描く）。
+   */
+  const dayIdx = (d: string) => Math.round((parseYmd(d).getTime() - parseYmd(start).getTime()) / 86400000)
+  const laneLayout = (row: Row, half: 'am' | 'pm') => {
+    const multi = rangeJobs
+      .filter((j) => (j.days ?? 1) > 1 && inRow(row, j.driverId) && isPM(j) === (half === 'pm'))
+      .sort((a, b) => a.date.localeCompare(b.date) || (b.days ?? 1) - (a.days ?? 1) || a.id.localeCompare(b.id))
+    const lanes: { j: Job; s: number; e: number }[][] = []
+    for (const j of multi) {
+      const s = Math.max(0, dayIdx(j.date))
+      const e = Math.min(days.length - 1, dayIdx(jobEnd(j)))
+      const lane = lanes.find((l) => l[l.length - 1].e < s)
+      if (lane) lane.push({ j, s, e })
+      else lanes.push([{ j, s, e }])
+    }
+    return lanes
   }
   const itemIsPM = (it: Item) => (it.kind === 'job' ? isPM(it.j) : it.time >= '12:00')
   const clientOf = (j: Job) => db.clients.find((c) => c.id === j.clientId)
@@ -152,7 +173,7 @@ export default function Schedule({ store }: { store: Store }) {
   /** 休暇を置けるか。置けない理由を返す（案件がある日・すでに休暇がある日は不可） */
   const leaveBlock = (driverId: string, date: string, leaveId: string, copy: boolean) => {
     const name = driverOf(driverId)?.displayName
-    if (db.jobs.some((j) => j.driverId === driverId && j.date === date)) return `${name} さんは ${fmtMD(date)} に案件が割り振られているため、休暇を置けません。`
+    if (db.jobs.some((j) => j.driverId === driverId && covers(j, date))) return `${name} さんは ${fmtMD(date)} に案件が割り振られているため、休暇を置けません。`
     if (db.leaves.some((l) => l.driverId === driverId && l.date === date && (copy || l.id !== leaveId))) return `${name} さんは ${fmtMD(date)} にすでに休暇が登録されています。`
     return ''
   }
@@ -168,7 +189,12 @@ export default function Schedule({ store }: { store: Store }) {
       const msg = leaveBlock(driverId, date, id, copy)
       if (msg) return alert(msg)
     }
-    if (kind === 'job' && driverId && db.leaves.some((l) => l.driverId === driverId && l.date === date) && !confirm(`${driverOf(driverId)?.displayName} さんは ${fmtMD(date)} が休暇です。割り当てますか？`)) return
+    if (kind === 'job' && driverId) {
+      const src = db.jobs.find((j) => j.id === id)
+      const span = { date, days: src?.days }
+      const off = db.leaves.find((l) => l.driverId === driverId && covers(span, l.date))
+      if (off && !confirm(`${driverOf(driverId)?.displayName} さんは ${fmtMD(off.date)} が休暇です。割り当てますか？`)) return
+    }
     moveItem(key, date, driverId, copy)
   }
 
@@ -176,9 +202,12 @@ export default function Schedule({ store }: { store: Store }) {
     e.preventDefault()
     setOverKey('')
     setHoverGroup(null)
-    const key = e.dataTransfer.getData('text/plain')
+    const raw = e.dataTransfer.getData('text/plain')
     const copy = e.ctrlKey || e.altKey
-    const [kind, id] = key.split(':')
+    const [kind, id, grab] = raw.split(':')
+    const key = `${kind}:${id}`
+    // 複数日のカードは、つかんだ日がドロップした日に来るように初日をずらす
+    if (grab) date = addDays(date, -Number(grab))
     const item = kind === 'memo' ? db.memos.find((m) => m.id === id) : kind === 'leave' ? db.leaves.find((l) => l.id === id) : db.jobs.find((j) => j.id === id)
     if (!item) return
     if (row.kind === 'none') place(key, date, null, copy)
@@ -189,7 +218,7 @@ export default function Schedule({ store }: { store: Store }) {
 
 
   // コンポーネント化するとドラッグ中の再描画で要素が作り直されるため、関数として描画する
-  const renderCard = (j: Job, showDriver: boolean) => {
+  const renderCard = (j: Job, showDriver: boolean, span?: { s: number; e: number }) => {
     const c = clientOf(j)
     const group = j.groupId ? groupInfo.get(j.groupId) ?? [] : []
     const gNo = group.length > 1 ? [...group].sort((a, b) => (a.groupIndex ?? 0) - (b.groupIndex ?? 0)).findIndex((x) => x.id === j.id) + 1 : 0
@@ -199,11 +228,23 @@ export default function Schedule({ store }: { store: Store }) {
     return (
       <div
         key={j.id}
-        className={`job ${j.groupId && hoverGroup === j.groupId ? 'linked' : ''} ${searchActive && !matchJob(j) ? 'dim' : ''} ${j.done ? 'done' : ''}`}
+        className={`job ${j.groupId && hoverGroup === j.groupId ? 'linked' : ''} ${searchActive && !matchJob(j) ? 'dim' : ''} ${j.done ? 'done' : ''} ${span ? 'span' : ''} ${span && dayIdx(j.date) < 0 ? 'cont-left' : ''} ${span && dayIdx(jobEnd(j)) > days.length - 1 ? 'cont-right' : ''}`}
         draggable
-        style={{ background: bg, color: textColorFor(bg) }}
+        style={{
+          background: bg,
+          color: textColorFor(bg),
+          // 複数日：日数分のマスの幅に伸ばす（マスの余白 6px＋枠線 1px ぶんを足す）
+          ...(span ? { width: `calc(${span.e - span.s + 1} * 100% + ${7 * (span.e - span.s)}px)` } : {}),
+        }}
         onDragStart={(e) => {
-          e.dataTransfer.setData('text/plain', `job:${j.id}`)
+          // 複数日のカードは、何日目をつかんだかも渡す（表示より前に始まる案件はその分を足す）
+          let grab = ''
+          if (span) {
+            const r = e.currentTarget.getBoundingClientRect()
+            const seg = Math.min(span.e - span.s, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * (span.e - span.s + 1))))
+            grab = `:${seg + span.s - dayIdx(j.date)}`
+          }
+          e.dataTransfer.setData('text/plain', `job:${j.id}${grab}`)
           e.dataTransfer.effectAllowed = 'copyMove'
         }}
         onMouseEnter={() => j.groupId && setHoverGroup(j.groupId)}
@@ -218,7 +259,8 @@ export default function Schedule({ store }: { store: Store }) {
         {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && '🚚'}{gNo}/{group.length}</span>}
         {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務">📌</span> : <span className="job-icon" title="定期案件">🔁</span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
-        {j.monthlyId && <span className="badge monthly" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}>月</span>}
+        {j.monthlyId && <span className="job-icon" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}>🧮</span>}
+        {span && (j.days ?? 1) > 1 && <span className="badge" title={`${jobDateText(j)}（${j.days}日間）`}>{j.days}日</span>}
         <span className="job-text">{text}</span>
         {j.done && <span className="job-done" title="完了">✓</span>}
       </div>
@@ -394,12 +436,15 @@ export default function Schedule({ store }: { store: Store }) {
                     </th>
                   )}
                   <th className="sticky2">{half === 'am' ? 'AM' : 'PM'}</th>
-                  {days.map((d) => {
+                  {(() => {
+                    const lanes = laneLayout(row, half)
+                    return days.map((d) => {
                     const leaves = leavesIn(row, d)
                     const leave = row.kind === 'driver' ? leaves[0] : undefined
                     const leaveCls = leave ? ((leave.kind ?? 'normal') === 'request' ? 'leave leave-request' : 'leave') : ''
                     const k = `${row.key}_${half}_${d}`
                     const list = itemsIn(row, d).filter((it) => itemIsPM(it) === (half === 'pm'))
+                    const di = days.indexOf(d)
                     return (
                       <td
                         key={d}
@@ -414,6 +459,12 @@ export default function Schedule({ store }: { store: Store }) {
                           setForm({ initial: { date: d, driverId: row.kind === 'driver' ? row.driverId : row.kind === 'company' ? row.driverIds[0] : null }, isNew: true, tab: 'job' })
                         }
                       >
+                        {/* 複数日の案件：段ごとに、初日のマスでカードを伸ばして描き、ほかの日は同じ高さを空けておく */}
+                        {lanes.map((lane, li) => {
+                          const hit = lane.find((x) => x.s <= di && di <= x.e)
+                          if (hit && hit.s === di) return <div className="lane" key={`l${li}`}>{renderCard(hit.j, row.kind === 'company', hit)}</div>
+                          return <div className="lane" key={`l${li}`} />
+                        })}
                         {half === 'am' && leaves.map((l) => (
                           <div
                             className={`leave-tag ${(l.kind ?? 'normal') === 'request' ? 'request' : ''}`}
@@ -433,7 +484,8 @@ export default function Schedule({ store }: { store: Store }) {
                         {list.map((it) => renderItem(it, row.kind === 'company'))}
                       </td>
                     )
-                  })}
+                    })
+                  })()}
                 </tr>
               )),
             )}
@@ -443,7 +495,7 @@ export default function Schedule({ store }: { store: Store }) {
 
       <div className="legend">
         {db.clients.map((c) => <span key={c.id}><i style={{ background: c.color }} />{c.name}</span>)}
-        <span className="muted">📌 固定業務　🔁 定期案件　📝 メモ　🚚2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
+        <span className="muted">📌 固定業務　🔁 定期案件　🧮 月末集計案件　📝 メモ　3日 = 3日間の案件（日をまたいで表示）　🚚2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
       </div>
 
       {form && form.tab && form.tab !== 'job' && (
@@ -553,7 +605,7 @@ function MemoList({ db, onClose, onOpen }: { db: DB; onClose: () => void; onOpen
 }
 
 function DayView({ db, date, onClose, onOpen }: { db: DB; date: string; onClose: () => void; onOpen: (j: Job) => void }) {
-  const jobs = db.jobs.filter((j) => j.date === date).sort(byTime)
+  const jobs = db.jobs.filter((j) => covers(j, date)).sort(byTime)
   const off = db.leaves.filter((l) => l.date === date).map((l) => `${db.drivers.find((d) => d.id === l.driverId)?.displayName}${(l.kind ?? 'normal') === 'request' ? '（希望休）' : ''}`)
   const memos = db.memos.filter((m) => m.date === date).sort((a, b) => a.time.localeCompare(b.time))
   return (
@@ -642,7 +694,7 @@ function LeaveForm({ db, kind, initialDriverId, defaultDate, header, onClose, on
               const busy: string[] = []
               const add: Leave[] = []
               for (let d = from; d <= to; d = addDays(d, 1)) {
-                if (db.jobs.some((j) => j.driverId === driverId && j.date === d)) busy.push(fmtMD(d))
+                if (db.jobs.some((j) => j.driverId === driverId && covers(j, d))) busy.push(fmtMD(d))
                 else if (!db.leaves.some((l) => l.driverId === driverId && l.date === d)) add.push({ id: uid(), driverId, date: d, kind })
               }
               if (busy.length) return alert(`次の日は案件が割り振られているため${label}を登録できません。\n先に案件の担当を変更してください。\n\n${busy.join('、')}`)

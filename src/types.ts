@@ -51,7 +51,9 @@ export type SeriesType = 'fixed' | 'regular'
 
 export interface Job {
   id: ID
-  date: string // YYYY-MM-DD
+  date: string // YYYY-MM-DD（複数日の案件は初日）
+  /** 何日かかる案件か（2以上で日をまたいで表示。未指定は1日） */
+  days?: number
   driverId: ID | null // null = 担当者未定
   clientId: ID | null
   /** 積み地。降ろし地が空の場合は「○○便業務」など業務名として扱う */

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { entryBill, entryPay, fmtMD, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import { entryBill, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { JobForm, Modal, NumInput } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
@@ -63,7 +63,7 @@ export default function Ledger({ store }: { store: Store }) {
   const exportLedger = () => {
     const rows = jobs.map((j) => ({
       状態: j.done ? '完了' : '未完了',
-      日付: j.date,
+      日付: (j.days ?? 1) > 1 ? `${j.date}〜${jobEnd(j)}` : j.date,
       担当者: driver(j)?.displayName ?? '未定',
       所属: payee(j)?.kind === 'driver' ? '個人' : payee(j)?.short ?? '',
       内容: `${routeText(j)}${j.piece ? ` 個配 ${pieceText(j.piece, j.piece.billUnit)}` : ''}`,
@@ -163,7 +163,7 @@ export default function Ledger({ store }: { store: Store }) {
                           {j.done ? '✓ 完了' : '未完了'}
                         </button>
                       </td>
-                      <td className="nowrap">{fmtMD(j.date)}</td>
+                      <td className="nowrap">{jobDateText(j)}</td>
                       <td className="nowrap">{driver(j)?.displayName ?? <b className="danger">未定</b>}</td>
                       <td className="nowrap">{p ? (p.kind === 'driver' ? <span className="muted">個人</span> : p.short) : '—'}</td>
                       <td>
