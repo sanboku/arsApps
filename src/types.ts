@@ -73,24 +73,24 @@ export interface Job {
   /** 請求額 / 支払額（税抜, 円） */
   billAmount: number
   payAmount: number
-  /** 距離（km）。後から手入力、または単価マスタの標準距離 */
+  /** 距離（km）。後から手入力、またはチャーター単価の標準距離 */
   distance?: number
   /** 立替金（高速代・駐車代など。税込の実費で、請求・支払とも同額を消費税なしで計上） */
   advance?: number
-  /** 適用した単価（単価マスタ） */
+  /** 適用した単価（チャーター単価） */
   rateId?: ID
   /** 完了（管理表で後日チェック） */
   done?: boolean
   /** 個配：数量×単価で金額を決める案件。設定時は billAmount / payAmount を自動計算 */
   piece?: Piece
-  /** 月まとめ案件のカード。金額はカードでは持たず、月末に管理表でまとめて入力する */
+  /** 月末集計案件のカード。金額はカードでは持たず、月末に管理表でまとめて入力する */
   monthlyId?: ID
   /** 複数台案件で、請求は台数に関係なく定額（案件全体で1件分）。請求額は1台目のカードだけが持ち、他の車両は0円 */
   billPerCase?: boolean
 }
 
 /**
- * 月まとめ案件（例：たのめーる配送便）。毎日カードは出すが、精算は月単位。
+ * 月末集計案件（例：たのめーる配送便）。毎日カードは出すが、精算は月単位。
  * 支払はドライバーごとに配送表の数量 × 支払単価、請求は先方のデータの数量 × 請求単価で別々に入力する。
  */
 export interface MonthlyCase {
@@ -108,7 +108,7 @@ export interface MonthlyItem {
   payUnit: number // 支払単価（標準）
   payByPayee: Record<string, number> // 支払先ごとの支払単価
 }
-/** 月まとめ案件の月ごとの実績。driverId があれば支払（配送表）、null なら請求（先方データ） */
+/** 月末集計案件の月ごとの実績。driverId があれば支払（配送表）、null なら請求（先方データ） */
 export interface MonthlyEntry {
   id: ID
   month: string
@@ -129,7 +129,7 @@ export interface Piece {
 }
 
 /**
- * 単価マスタ（シーズン案件などの請求額・支払先ごとの支払額）。
+ * チャーター単価（シーズン案件などの請求額・支払先ごとの支払額）。
  * 支払先のキーは "company:会社ID" / "driver:ドライバーID"。
  */
 export interface Rate {

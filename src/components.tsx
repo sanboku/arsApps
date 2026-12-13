@@ -150,7 +150,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   const set = <K extends keyof Job>(k: K, v: Job[K]) => setJob((j) => ({ ...j, [k]: v }))
   const original = db.jobs.find((j) => j.id === job.id)
   const inSeries = !isNew && !!job.seriesId
-  // 締め済みの月の案件は変更できない（締め解除は請求・支払管理から）
+  // 締め済みの月の案件は変更できない（締め解除は管理表から）
   const locked = !isNew && !!original && isClosed(db, original.date)
   const rate = db.rates.find((r) => r.id === job.rateId)
   const rateOptions = ratesFor(db, job.date, job.clientId)
@@ -166,12 +166,12 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   }
   /** 単価適用中に担当者を変えたら、支払先に応じた支払額に更新 */
   const setDriver = (driverId: string | null) => setJob((j) => repriceForDriver(db, j, driverId))
-  /** 単価・精算方法の選択（"r:単価ID" / "m:月まとめ案件ID" / 手入力） */
+  /** 単価・精算方法の選択（"r:単価ID" / "m:月末集計案件ID" / 手入力） */
   const setPricing = (v: string) => {
     const [t, id] = v.split(':')
     if (t === 'm') {
       const c = db.monthlyCases.find((x) => x.id === id)
-      // 月まとめ案件のカードは金額を持たない（月末に管理表で入力）
+      // 月末集計案件のカードは金額を持たない（月末に管理表で入力）
       return setJob((j) => ({ ...j, monthlyId: id, clientId: c?.clientId ?? j.clientId, rateId: undefined, piece: undefined, billAmount: 0, payAmount: 0, advance: undefined }))
     }
     setJob((j) => ({ ...j, monthlyId: undefined }))
@@ -206,7 +206,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   const save = () => {
     const clean = { ...job, pickups: job.pickups.filter(Boolean), dropoffs: job.dropoffs.filter(Boolean) }
     if (!clean.pickups.length) return alert('積み地（または業務名）を入力してください')
-    if (locked || isClosed(db, clean.date)) return alert('締め済みの月の案件は登録・変更できません。請求・支払管理で締めを解除してください。')
+    if (locked || isClosed(db, clean.date)) return alert('締め済みの月の案件は登録・変更できません。管理表で締めを解除してください。')
     if (!validateRule()) return
     if (clean.driverId && db.leaves.some((l) => l.driverId === clean.driverId && l.date === clean.date)) {
       const name = db.drivers.find((d) => d.id === clean.driverId)?.displayName
@@ -258,7 +258,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
             }
             else if (j.groupId && groups.has(j.groupId)) {
               n = { ...n, ...shared } // 同じ案件の他車両には共通項目のみ反映
-              // 単価マスタを新しく選んだら、他の車両にも適用（支払額は各車両の支払先に応じて）
+              // チャーター単価を新しく選んだら、他の車両にも適用（支払額は各車両の支払先に応じて）
               if (rate && self.rateId !== original?.rateId) n = repriceForDriver(db, withPiece({ ...n, rateId: rate.id, billAmount: self.billAmount, piece: self.piece && { ...self.piece } }), n.driverId)
             }
             if (j.id in sibDrivers) n = repriceForDriver(db, n, sibDrivers[j.id])
@@ -296,7 +296,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   }
 
   const remove = (wholeGroup: boolean) => {
-    if (locked) return alert('締め済みの月の案件は削除できません。請求・支払管理で締めを解除してください。')
+    if (locked) return alert('締め済みの月の案件は削除できません。管理表で締めを解除してください。')
     const msg = wholeGroup ? `この案件の全${siblings.length + 1}台を削除しますか？` : scope === 'future' ? 'この日以降の同じ繰り返しカードをすべて削除しますか？' : 'この案件を削除しますか？'
     if (!confirm(msg)) return
     onDelete?.((db) => {
@@ -334,7 +334,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
             </label>
           )}
         </div>
-        {locked && <p className="small warn-text">この案件は締め済みの月のため変更できません（締め解除は「請求・支払管理」から）。</p>}
+        {locked && <p className="small warn-text">この案件は締め済みの月のため変更できません（締め解除は「管理表」から）。</p>}
         <label className="field"><span>請求先</span>
           <select value={job.clientId ?? ''} onChange={(e) => set('clientId', e.target.value || null)}>
             <option value="">（未設定）</option>
@@ -355,12 +355,12 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           <label className="field"><span>単価・精算方法</span>
             <select value={job.monthlyId ? `m:${job.monthlyId}` : job.rateId ? `r:${job.rateId}` : ''} onChange={(e) => setPricing(e.target.value)}>
               <option value="">（手入力）</option>
-              <optgroup label="単価マスタ（金額を自動入力）">
+              <optgroup label="チャーター単価（金額を自動入力）">
                 {rateOptions.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
                 {rate && !rateOptions.includes(rate) && <option value={`r:${rate.id}`}>{rate.name}（期間外）</option>}
               </optgroup>
               {db.monthlyCases.length > 0 && (
-                <optgroup label="月まとめ案件（月末に数量で精算）">
+                <optgroup label="月末集計案件（月末に数量で精算）">
                   {db.monthlyCases.map((c) => <option key={c.id} value={`m:${c.id}`}>📅 {c.name}</option>)}
                 </optgroup>
               )}
@@ -375,7 +375,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
         </div>
         {job.monthlyId ? (
           <p className="boxed small monthly-note">
-            📅 月まとめ案件のカードです。金額はカードでは入力せず、月末に「請求・支払管理 › 管理表」の<b>月まとめ案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
+            📅 月末集計案件のカードです。金額はカードでは入力せず、月末に「管理表」の<b>月末集計案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
           </p>
         ) : (
           <>

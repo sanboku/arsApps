@@ -7,31 +7,35 @@ import Home from './pages/Home'
 import Schedule from './pages/Schedule'
 import Drivers from './pages/Drivers'
 import Clients from './pages/Clients'
-import Billing from './pages/Billing'
+import Ledger, { MonthlyPage, RatesPage, SettingsPage } from './pages/Billing'
 import Docs from './pages/Docs'
 import Vehicles from './pages/Vehicles'
 
 const PAGES = {
   home: { label: 'トップ', C: Home },
   schedule: { label: '案件予定表', C: Schedule },
-  billing: { label: '請求・支払', C: Billing },
-  docs: { label: '帳票', C: Docs },
+  ledger: { label: '管理表', C: Ledger },
+  monthly: { label: '月末集計案件管理', C: MonthlyPage },
+  rates: { label: 'チャーター単価管理', C: RatesPage },
+  docs: { label: '帳票作成', C: Docs },
   drivers: { label: 'ドライバー', C: Drivers },
   clients: { label: '請求先', C: Clients },
   vehicles: { label: '車両管理', C: Vehicles },
+  settings: { label: '自社情報', C: SettingsPage },
 } as const
 export type PageKey = keyof typeof PAGES
 
 /** 左メニューのまとまり。パンくずリストの2段目にも使う */
 const GROUPS: { label: string; pages: PageKey[] }[] = [
   { label: '日々の業務', pages: ['schedule'] },
-  { label: '経理', pages: ['billing', 'docs'] },
-  { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles'] },
+  { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs'] },
+  { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles', 'settings'] },
 ]
-const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))?.label
+const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))
 
 const currentPage = (): PageKey => {
   const h = location.hash.slice(1)
+  if (h === 'billing') return 'ledger' // 以前の「請求・支払」のURL
   return h in PAGES ? (h as PageKey) : 'home'
 }
 
@@ -40,6 +44,7 @@ export default function App() {
   const [user, setUser] = useState(() => sessionStorage.getItem('arsapps-user'))
   const [page, setPage] = useState<PageKey>(currentPage)
   const [sub, setSub] = useState<string | null>(null)
+  const [resetKey, setResetKey] = useState(0) // パンくずリストで今の画面を押したとき、画面を最初の状態に戻す
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem('arsapps-nav') === 'rail'
@@ -84,7 +89,7 @@ export default function App() {
     </a>
   )
   const { C } = PAGES[page]
-  const crumbs = [groupOf(page), PAGES[page].label, sub].filter((x): x is string => !!x)
+  const group = groupOf(page)
 
   return (
     <div className={`shell ${collapsed ? 'rail' : ''} ${mobileOpen ? 'nav-open' : ''}`}>
@@ -127,18 +132,56 @@ export default function App() {
           </button>
         </header>
         <nav className="crumbs" aria-label="パンくずリスト">
+          {/* どの段も押せる：トップ／まとまりの最初の画面／今の画面（表示を最初の状態に戻す） */}
           <a href="#home">トップ</a>
-          {page !== 'home' &&
-            crumbs.map((c, i) => (
-              <span key={c} className={i === crumbs.length - 1 ? 'here' : ''}>
-                <span className="sep" aria-hidden>›</span>
-                {c}
-              </span>
-            ))}
+          {page !== 'home' && group && (
+            <>
+              <span className="sep" aria-hidden>›</span>
+              {group.pages[0] === page && !sub ? (
+                <span>{group.label}</span>
+              ) : (
+                <a
+                  href={`#${group.pages[0]}`}
+                  title={`${group.label}の最初の画面（${PAGES[group.pages[0]].label}）へ`}
+                  onClick={(e) => {
+                    if (group.pages[0] !== page) return
+                    e.preventDefault()
+                    setSub(null)
+                    setResetKey((k) => k + 1)
+                  }}
+                >
+                  {group.label}
+                </a>
+              )}
+            </>
+          )}
+          {page !== 'home' && (
+            <>
+              <span className="sep" aria-hidden>›</span>
+              {sub ? (
+                <a href={`#${page}`} onClick={(e) => { e.preventDefault(); setSub(null); setResetKey((k) => k + 1) }} title="この画面を最初の表示に戻す">{PAGES[page].label}</a>
+              ) : (
+                <span className="here">{PAGES[page].label}</span>
+              )}
+            </>
+          )}
+          {sub && (
+            <>
+              <span className="sep" aria-hidden>›</span>
+              <span className="here">{sub}</span>
+            </>
+          )}
+          {group && (
+            <span className="crumb-siblings">
+              {group.pages.filter((k) => k !== page).map((k) => (
+                <a key={k} href={`#${k}`}>{PAGES[k].label}</a>
+              ))}
+            </span>
+          )}
         </nav>
         <main>
           <CrumbContext.Provider value={setSub}>
-            <C store={store} />
+            <C key={`${page}-${resetKey}`} store={store} />
           </CrumbContext.Provider>
         </main>
       </div>

@@ -8,12 +8,12 @@ import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../type
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
 export function partyJobs(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) {
   return db.jobs
-    .filter((j) => j.date.startsWith(month) && !j.monthlyId) // 月まとめ案件は monthlyLines で別に出す
+    .filter((j) => j.date.startsWith(month) && !j.monthlyId) // 月末集計案件は monthlyLines で別に出す
     .filter((j) => (kind === 'invoice' ? `client:${j.clientId}` === partyKey : payeeOf(db, j.driverId)?.key === partyKey))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.pickupTime || a.dropoffTime).localeCompare(b.pickupTime || b.dropoffTime))
 }
 /**
- * 月まとめ案件の帳票の行。請求は先方データ、支払はドライバーごとの配送表の数量から。
+ * 月末集計案件の帳票の行。請求は先方データ、支払はドライバーごとの配送表の数量から。
  * 品目ごとに「数量 × 単価」の1行、調整額があれば1行追加。
  */
 export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string): DocLine[] {
@@ -58,7 +58,7 @@ export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], pa
   return lines
 }
 
-/** 管理表上の合計（金額＋立替金。月まとめ案件の実績も含む） */
+/** 管理表上の合計（金額＋立替金。月末集計案件の実績も含む） */
 export const partyTotal = (db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) =>
   partyJobs(db, month, kind, partyKey).reduce((s, j) => s + (kind === 'invoice' ? j.billAmount : j.payAmount) + (j.advance ?? 0), 0) +
   monthlyLines(db, month, kind, partyKey).reduce((s, l) => s + l.amount, 0)
@@ -74,7 +74,7 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const c = db.clients.find((x) => `client:${x.id}` === partyKey)
     if (c) to = { name: c.officialName || c.name, honorific: c.honorific || '御中', zip: c.zip ?? '', address: c.address ?? '' }
   } else {
-    // 支払先は担当者から求める（月まとめ案件だけの支払先もあるので、ドライバー一覧から探す）
+    // 支払先は担当者から求める（月末集計案件だけの支払先もあるので、ドライバー一覧から探す）
     const d = db.drivers.find((x) => payeeOf(db, x.id)?.key === partyKey)
     const p = d ? payeeOf(db, d.id) : null
     if (p) to = { name: p.officialName ?? p.short, honorific: p.honorific ?? '様', zip: p.zip ?? '', address: p.address ?? '' }

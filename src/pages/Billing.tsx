@@ -4,24 +4,12 @@ import type { MonthlyRow, Payee, Store } from '../store'
 import { entryBill, entryPay, fmtMD, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { JobForm, Modal, NumInput } from '../components'
-import { monthSummary, rateText, rowPay } from '../billing'
-import { useCrumb } from '../crumb'
+import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
-type Tab = 'ledger' | 'client' | 'payee' | 'monthly' | 'rates' | 'settings'
-const TABS: [Tab, string][] = [
-  ['ledger', '管理表'],
-  ['client', '請求先別'],
-  ['payee', '支払先別'],
-  ['monthly', '月まとめ案件'],
-  ['rates', '単価マスタ'],
-  ['settings', '自社情報'],
-]
-
-export default function Billing({ store }: { store: Store }) {
+/** 管理表（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
+export default function Ledger({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
-  const [tab, setTab] = useState<Tab>('ledger')
-  useCrumb(TABS.find(([k]) => k === tab)![1])
   const [clientFilter, setClientFilter] = useState('')
   const [payeeFilter, setPayeeFilter] = useState('')
   const [doneFilter, setDoneFilter] = useState<'' | 'done' | 'open'>('')
@@ -29,8 +17,8 @@ export default function Billing({ store }: { store: Store }) {
   const [entryFor, setEntryFor] = useState<{ caseId: string; driverId: string | null } | null>(null)
 
   const closed = isClosed(db, `${month}-01`)
-  // 管理表の1行＝1案件。月まとめ案件のカードは行にせず、上の「月まとめ案件」でまとめて扱う
-  const { mrows, monthJobs, byClient, byPayee } = monthSummary(db, month)
+  // 管理表の1行＝1案件。月末集計案件のカードは行にせず、上の「月末集計案件」でまとめて扱う
+  const { mrows, monthJobs } = monthSummary(db, month)
   const client = (j: Job) => db.clients.find((c) => c.id === j.clientId)
   const driver = (j: Job) => db.drivers.find((d) => d.id === j.driverId)
   const payee = (j: Job) => payeeOf(db, j.driverId)
@@ -48,13 +36,12 @@ export default function Billing({ store }: { store: Store }) {
   const noAmount = monthJobs.filter((j) => !j.billAmount).length
   const noClient = monthJobs.filter((j) => !j.clientId).length
   const notDone = monthJobs.filter((j) => !j.done).length
-  // 月まとめ案件で、実績が未入力・未完了のもの（請求と、社員以外の支払）
+  // 月末集計案件で、実績が未入力・未完了のもの（請求と、社員以外の支払）
   const monthlyOpen = mrows.reduce((n, r) => n + Number(!r.billEntry?.done) + r.drivers.filter((d) => d.payee?.kind !== 'self' && !d.entry?.done).length, 0)
   const billAll = monthJobs.reduce((s, j) => s + j.billAmount, 0) + mrows.reduce((s, r) => s + r.bill, 0)
   const payAll = monthJobs.reduce((s, j) => s + j.payAmount, 0) + mrows.reduce((s, r) => s + rowPay(r), 0)
 
-  const selfRows = byPayee.filter((r) => r.key.startsWith('self:'))
-  const payees = [...new Map(db.drivers.map((d) => payeeOf(db, d.id)).filter((p): p is Payee => !!p).map((p) => [p.key, p])).values()]
+  const payees = payeeList(db)
 
   // 請求が定額の複数台案件：同じ日の同じ案件の車両数と、請求額を持つ1台目かどうか
   const groupMembers = (j: Job) => db.jobs.filter((x) => x.groupId === j.groupId)
@@ -63,7 +50,7 @@ export default function Billing({ store }: { store: Store }) {
   const setJob = (id: string, patch: Partial<Job>) => update((db) => ({ ...db, jobs: db.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) }))
 
   const close = () => {
-    const warn = [monthlyOpen && `月まとめ案件の実績が未入力・未完了：${monthlyOpen}件`, notDone && `未完了：${notDone}件`, unassigned && `担当者未定：${unassigned}件`, noClient && `請求先未設定：${noClient}件`, noAmount && `請求額が0円：${noAmount}件`].filter(Boolean)
+    const warn = [monthlyOpen && `月末集計案件の実績が未入力・未完了：${monthlyOpen}件`, notDone && `未完了：${notDone}件`, unassigned && `担当者未定：${unassigned}件`, noClient && `請求先未設定：${noClient}件`, noAmount && `請求額が0円：${noAmount}件`].filter(Boolean)
     const msg = `${month.replace('-', '年')}月を締めますか？\n締めると、この月の案件・金額は変更できなくなります。${warn.length ? `\n\n【確認】\n${warn.join('\n')}` : ''}`
     if (!confirm(msg)) return
     update((db) => ({ ...db, closedMonths: [...db.closedMonths, month] }))
@@ -94,7 +81,7 @@ export default function Billing({ store }: { store: Store }) {
       { 案件: r.c.name, 区分: '請求（先方データ）', 担当者: '', 稼働日数: r.days, 請求額: r.bill, 支払額: '', 状態: r.billEntry?.done ? '完了' : r.billEntry ? '入力中' : '未入力' },
       ...r.drivers.map((d) => ({ 案件: r.c.name, 区分: '支払（配送表）', 担当者: db.drivers.find((x) => x.id === d.driverId)?.displayName ?? '', 稼働日数: d.days, 請求額: '', 支払額: d.pay, 状態: d.entry?.done ? '完了' : d.entry ? '入力中' : '未入力' })),
     ])
-    if (mSheet.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mSheet), '月まとめ案件')
+    if (mSheet.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mSheet), '月末集計案件')
     XLSX.writeFile(wb, `管理表_${month}.xlsx`)
   }
 
@@ -112,18 +99,11 @@ export default function Billing({ store }: { store: Store }) {
         )}
       </div>
       <div className="stats">
-        <div className="stat"><span>案件数</span><b>{monthJobs.length}件{mrows.length > 0 && <small>＋月まとめ{mrows.length}</small>}</b></div>
+        <div className="stat"><span>案件数</span><b>{monthJobs.length}件{mrows.length > 0 && <small>＋月末集計{mrows.length}</small>}</b></div>
         <div className="stat"><span>請求合計（税抜）</span><b>{yen(billAll)}</b></div>
         <div className="stat"><span>支払合計（税抜）</span><b>{yen(payAll)}</b></div>
         <div className="stat"><span>利益率</span><b>{rateText(billAll, payAll)}</b></div>
       </div>
-      <div className="tabs">
-        {TABS.map(([k, label]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
-      </div>
-
-      <p className="small muted">請求書・支払明細書の作成は、画面上部のメニューの「帳票」から行います。</p>
-
-      {tab === 'ledger' && (
         <div className="card">
           <div className="row wrap ledger-tools">
             <select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}>
@@ -233,67 +213,7 @@ export default function Billing({ store }: { store: Store }) {
             </table>
           </div>
         </div>
-      )}
 
-      {tab === 'client' && (
-        <div className="card scroll-x">
-          <table>
-            <thead><tr><th>請求先</th><th>正式名称</th><th className="right">件数</th><th className="right">距離(km)</th><th className="right">立替金</th><th className="right">請求額（税抜）</th><th className="right">利益率</th></tr></thead>
-            <tbody>
-              {byClient.map((r) => (
-                <tr key={r.key}>
-                  <td>{r.label}</td>
-                  <td className="muted">{r.official ?? ''}</td>
-                  <td className="right">{r.count}</td>
-                  <td className="right">{r.distance.toLocaleString()}</td>
-                  <td className="right">{yen(r.advance)}</td>
-                  <td className="right">{yen(r.bill)}</td>
-                  <td className="right">{rateText(r.bill, r.pay)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {tab === 'payee' && (
-        <div className="card scroll-x">
-          <table>
-            <thead><tr><th>支払先（担当）</th><th>正式名称</th><th className="right">件数</th><th className="right">距離(km)</th><th className="right">立替金</th><th className="right">売上（請求額）</th><th className="right">支払額</th><th className="right">利益率</th></tr></thead>
-            <tbody>
-              {byPayee.map((r) => (
-                <tr key={r.key} className={r.key.startsWith('self:') ? 'self-row' : ''}>
-                  <td>{r.label}</td>
-                  <td className="muted">{r.official ?? ''}</td>
-                  <td className="right">{r.count}</td>
-                  <td className="right">{r.distance.toLocaleString()}</td>
-                  <td className="right">{yen(r.advance)}</td>
-                  <td className="right">{yen(r.bill)}</td>
-                  <td className="right">{r.key.startsWith('self:') ? <span className="muted">支払なし</span> : yen(r.pay)}</td>
-                  <td className="right">{rateText(r.bill, r.pay)}</td>
-                </tr>
-              ))}
-            </tbody>
-            {selfRows.length > 0 && (
-              <tfoot>
-                <tr>
-                  <th colSpan={2}>自社正社員の売上 合計</th>
-                  <th className="right">{selfRows.reduce((s, r) => s + r.count, 0)}</th>
-                  <th className="right">{selfRows.reduce((s, r) => s + r.distance, 0).toLocaleString()}</th>
-                  <th className="right">{yen(selfRows.reduce((s, r) => s + r.advance, 0))}</th>
-                  <th className="right">{yen(selfRows.reduce((s, r) => s + r.bill, 0))}</th>
-                  <th></th><th></th>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-          <p className="small muted">自社正社員は支払明細の対象外ですが、売上（請求額）は1人ずつ集計しています。</p>
-        </div>
-      )}
-
-      {tab === 'monthly' && <MonthlyTab store={store} payees={payees} />}
-      {tab === 'rates' && <RatesTab store={store} payees={payees} />}
-      {tab === 'settings' && <SettingsTab store={store} />}
 
       {entryFor && (
         <MonthlyEntryForm
@@ -310,7 +230,7 @@ export default function Billing({ store }: { store: Store }) {
   )
 }
 
-/** 単価マスタ：シーズン案件などの請求額と、支払先ごとの支払額 */
+/** チャーター単価：シーズン案件などの請求額と、支払先ごとの支払額 */
 function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
   const { db } = store
   const [edit, setEdit] = useState<Rate | null>(null)
@@ -322,7 +242,7 @@ function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
     <div className="card">
       <div className="row">
         <p className="small muted spacer">案件登録で単価を選ぶと、請求額・支払額（担当者の支払先に応じた額）・距離が自動で入ります。</p>
-        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '' })}>＋ 単価を追加</button>
+        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '' })}>＋ チャーター単価を追加</button>
       </div>
       <div className="scroll-x">
         <table>
@@ -449,14 +369,14 @@ function SettingsTab({ store }: { store: Store }) {
   )
 }
 
-/** 管理表の上部：月まとめ案件ごとに、請求（先方データ）1行と、ドライバーごとの支払（配送表）を表示 */
+/** 管理表の上部：月末集計案件ごとに、請求（先方データ）1行と、ドライバーごとの支払（配送表）を表示 */
 function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRow[]; onEdit: (caseId: string, driverId: string | null) => void }) {
   const status = (e?: MonthlyEntry) => (e?.done ? <span className="status-btn on">✓ 完了</span> : e ? <span className="status-btn mid">入力中</span> : <span className="status-btn">未入力</span>)
   const qtyText = (c: MonthlyCase, e?: MonthlyEntry) =>
     e ? c.items.filter((it) => e.qty[it.id]).map((it) => `${it.name} ${e.qty[it.id].toLocaleString()}${it.unit}`).join('・') + (e.adjust ? `・調整 ${yen(e.adjust)}` : '') || '—' : '—'
   return (
     <div className="monthly-section">
-      <h4 className="ledger-h">📅 月まとめ案件 <span className="small muted">（毎日のカードはまとめて1か月分で精算。月末に配送表の数量と先方のデータを入力します）</span></h4>
+      <h4 className="ledger-h">📅 月末集計案件 <span className="small muted">（毎日のカードはまとめて1か月分で精算。月末に配送表の数量と先方のデータを入力します）</span></h4>
       <div className="scroll-x">
         <table className="ledger monthly">
           <thead>
@@ -506,7 +426,7 @@ function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRo
   )
 }
 
-/** 月まとめ案件の実績入力。支払はドライバーの配送表の数量、請求は先方のデータの数量 */
+/** 月末集計案件の実績入力。支払はドライバーの配送表の数量、請求は先方のデータの数量 */
 function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
   store: Store
   month: string
@@ -567,7 +487,7 @@ function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
   )
 }
 
-/** 月まとめ案件の登録（品目と単価。支払先ごとの支払単価も） */
+/** 月末集計案件の登録（品目と単価。支払先ごとの支払単価も） */
 function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
   const { db } = store
   const [edit, setEdit] = useState<MonthlyCase | null>(null)
@@ -577,7 +497,7 @@ function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
         <p className="small muted spacer">
           毎日ある固定案件のうち、月末に配送表の数量でまとめて精算するものを登録します。予定表のカードで「単価・精算方法」にこの案件を選ぶと（「この日以降すべて」で一度に設定できます）、カードは管理表の1行ずつには出ず、管理表の上部にまとめて表示されます。
         </p>
-        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, note: '', items: [{ id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 月まとめ案件を追加</button>
+        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, note: '', items: [{ id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 月末集計案件を追加</button>
       </div>
       <div className="scroll-x">
         <table>
@@ -606,7 +526,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
   const setItem = (id: string, patch: Partial<MonthlyItem>) => setC({ ...c, items: c.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) })
   const payeeLabel = (p: Payee) => (p.kind === 'driver' ? `${p.short}（個人）` : p.short)
   return (
-    <Modal title={exists ? '月まとめ案件の編集' : '月まとめ案件の追加'} onClose={onClose} wide>
+    <Modal title={exists ? '月末集計案件の編集' : '月末集計案件の追加'} onClose={onClose} wide>
       <div className="form">
         <div className="grid3">
           <label className="field"><span>案件名 *</span><input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} placeholder="例：たのめーる配送便" /></label>
@@ -657,7 +577,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
         <div className="actions">
           {exists && (
             <button className="danger-btn" onClick={() => {
-              if (!confirm('この月まとめ案件を削除しますか？\n予定表のカードは残り、通常の案件（金額0円）に戻ります。入力した実績も削除されます。')) return
+              if (!confirm('この月末集計案件を削除しますか？\n予定表のカードは残り、通常の案件（金額0円）に戻ります。入力した実績も削除されます。')) return
               update((db) => ({
                 ...db,
                 monthlyCases: db.monthlyCases.filter((x) => x.id !== c.id),
@@ -679,4 +599,17 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
       </div>
     </Modal>
   )
+}
+
+/** 月末集計案件管理（左メニュー「経理」） */
+export function MonthlyPage({ store }: { store: Store }) {
+  return <div className="page wide"><MonthlyTab store={store} payees={payeeList(store.db)} /></div>
+}
+/** チャーター単価管理（左メニュー「経理」） */
+export function RatesPage({ store }: { store: Store }) {
+  return <div className="page wide"><RatesTab store={store} payees={payeeList(store.db)} /></div>
+}
+/** 自社情報（左メニュー「登録・管理」） */
+export function SettingsPage({ store }: { store: Store }) {
+  return <div className="page"><SettingsTab store={store} /></div>
 }

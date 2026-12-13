@@ -143,7 +143,7 @@ export default function Schedule({ store }: { store: Store }) {
       const jobId = id
       const src = db.jobs.find((j) => j.id === jobId)
       if (!src) return db
-      // 単価マスタ適用中なら、新しい担当（支払先）に応じた支払額にする
+      // チャーター単価適用中なら、新しい担当（支払先）に応じた支払額にする
       const moved = { ...repriceForDriver(db, src, driverId), date }
       if (copy) return { ...db, jobs: [...db.jobs, { ...moved, id: uid(), done: undefined, seriesId: undefined, seriesType: undefined, seriesRule: undefined, seriesUntil: undefined, groupId: undefined, groupIndex: undefined }] }
       return { ...db, jobs: db.jobs.map((j) => (j.id === jobId ? moved : j)) }
@@ -161,7 +161,7 @@ export default function Schedule({ store }: { store: Store }) {
     const [kind, id] = key.split(':')
     if (kind === 'job') {
       const src = db.jobs.find((j) => j.id === id)
-      if (src && ((!copy && isClosed(db, src.date)) || isClosed(db, date))) return alert('締め済みの月の案件は移動・コピーできません。請求・支払管理で締めを解除してください。')
+      if (src && ((!copy && isClosed(db, src.date)) || isClosed(db, date))) return alert('締め済みの月の案件は移動・コピーできません。管理表で締めを解除してください。')
     }
     if (kind === 'leave') {
       if (!driverId) return alert('担当者未定の行には休暇を置けません。')
@@ -218,7 +218,7 @@ export default function Schedule({ store }: { store: Store }) {
         {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && '🚚'}{gNo}/{group.length}</span>}
         {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務">📌</span> : <span className="job-icon" title="定期案件">🔁</span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
-        {j.monthlyId && <span className="badge monthly" title={`月まとめ案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}>月</span>}
+        {j.monthlyId && <span className="badge monthly" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}>月</span>}
         <span className="job-text">{text}</span>
         {j.done && <span className="job-done" title="完了">✓</span>}
       </div>

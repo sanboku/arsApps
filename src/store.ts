@@ -115,11 +115,11 @@ export const isClosed = (db: DB, date: string) => db.closedMonths.includes(date.
 /** 利益率（%）。請求額が0なら null */
 export const profitRate = (bill: number, pay: number) => (bill ? Math.round(((bill - pay) / bill) * 1000) / 10 : null)
 
-/** 単価マスタのうち、その日・その請求先で使えるもの */
+/** チャーター単価のうち、その日・その請求先で使えるもの */
 export const ratesFor = (db: DB, date: string, clientId: string | null) =>
   db.rates.filter((r) => (!r.clientId || !clientId || r.clientId === clientId) && (!r.from || date >= r.from) && (!r.to || date <= r.to))
 
-/** 単価マスタから、支払先に応じた支払額 */
+/** チャーター単価から、支払先に応じた支払額 */
 export const payFromRate = (r: Rate, payeeKey: string | undefined) => (payeeKey && payeeKey in r.payByPayee ? r.payByPayee[payeeKey] : r.payDefault)
 /** 個配なら数量×単価で請求額・支払額を計算し直す */
 export const withPiece = (j: Job): Job => (j.piece ? { ...j, billAmount: j.piece.qty * j.piece.billUnit, payAmount: j.piece.qty * j.piece.payUnit } : j)
@@ -140,7 +140,7 @@ export function setCaseBill(jobs: Job[], groupId: string, amount: number): Job[]
 /** 定額の複数台案件の、案件全体の請求額 */
 export const caseBill = (jobs: Job[], groupId: string) => jobs.filter((j) => j.groupId === groupId).reduce((s, j) => s + j.billAmount, 0)
 
-/** 担当者が変わったときの支払額（単価マスタ適用中なら支払先に応じた額・単価に） */
+/** 担当者が変わったときの支払額（チャーター単価適用中なら支払先に応じた額・単価に） */
 export function repriceForDriver(db: DB, j: Job, driverId: string | null): Job {
   const r = db.rates.find((x) => x.id === j.rateId)
   if (!r) return { ...j, driverId }
@@ -148,13 +148,13 @@ export function repriceForDriver(db: DB, j: Job, driverId: string | null): Job {
   return { ...j, driverId, payAmount: ratePay(db, r, driverId) }
 }
 
-/** 単価マスタから、担当者に応じた支払額（自社正社員は0） */
+/** チャーター単価から、担当者に応じた支払額（自社正社員は0） */
 export const ratePay = (db: DB, r: Rate, driverId: string | null) => {
   const p = payeeOf(db, driverId)
   return p?.kind === 'self' ? 0 : payFromRate(r, p?.key)
 }
 
-// ---- 月まとめ案件 ----
+// ---- 月末集計案件 ----
 
 /** 品目の支払単価（支払先ごとの単価があればそれ。自社正社員は0） */
 export function itemPayUnit(db: DB, item: MonthlyItem, driverId: string | null) {
@@ -172,7 +172,7 @@ export const entryBill = (c: MonthlyCase, e: MonthlyEntry | undefined) =>
 export type MonthlyDriverRow = { driverId: string; days: number; entry?: MonthlyEntry; pay: number; payee: Payee | null }
 export type MonthlyRow = { c: MonthlyCase; days: number; unassigned: number; drivers: MonthlyDriverRow[]; billEntry?: MonthlyEntry; bill: number }
 
-/** その月の月まとめ案件ごとの集計（稼働日数は予定表のカードの数） */
+/** その月の月末集計案件ごとの集計（稼働日数は予定表のカードの数） */
 export function monthlyRows(db: DB, month: string): MonthlyRow[] {
   return db.monthlyCases
     .map((c) => {
@@ -311,7 +311,7 @@ function seed(): DB {
   series('regular', { ...weekdays, dows: [1, 3, 5] }, { driverId: 'd3', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['千葉市内'], pickupTime: '09:00', billAmount: 16000, payAmount: 12000, distance: 35 })
   series('regular', { ...weekdays, dows: [2, 4] }, { driverId: 'd7', clientId: 'k4', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00', billAmount: 22000, payAmount: 17000, distance: 50, advance: 800, rateId: 'r3' })
 
-  // 月まとめ案件：C通販の配送便を F急便の小林さんが平日毎日。金額はカードに持たず、月末に配送表の数量で精算
+  // 月末集計案件：C通販の配送便を F急便の小林さんが平日毎日。金額はカードに持たず、月末に配送表の数量で精算
   series('fixed', weekdays, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 配送便'], dropoffs: [], pickupTime: '10:00', monthlyId: 'm1' })
   db.monthlyEntries.push(
     { id: uid(), month: m0.slice(0, 7), caseId: 'm1', driverId: 'd8', qty: { i1: 1850, i2: 42 }, adjust: 0, note: '配送表（前半分）', done: false },

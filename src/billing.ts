@@ -1,4 +1,4 @@
-import type { MonthlyRow } from './store'
+import type { MonthlyRow, Payee } from './store'
 import { monthlyRows, payeeOf, profitRate } from './store'
 import type { DB, Job } from './types'
 
@@ -26,7 +26,7 @@ export function summarize(jobs: Job[], keyOf: (j: Job) => { key: string; label: 
   return [...m.values()]
 }
 export type SumRow = ReturnType<typeof summarize>[number]
-/** 集計に月まとめ案件の金額を足し込む */
+/** 集計に月末集計案件の金額を足し込む */
 function addTo(list: SumRow[], key: string, label: string, official: string | undefined, add: Partial<SumRow>) {
   let r = list.find((x) => x.key === key)
   if (!r) list.push((r = { key, label, official, count: 0, bill: 0, pay: 0, distance: 0, advance: 0 }))
@@ -34,12 +34,12 @@ function addTo(list: SumRow[], key: string, label: string, official: string | un
   r.bill += add.bill ?? 0
   r.pay += add.pay ?? 0
 }
-/** 月まとめ案件の支払合計 */
+/** 月末集計案件の支払合計 */
 export const rowPay = (r: MonthlyRow) => r.drivers.reduce((s, d) => s + d.pay, 0)
 
 
 /**
- * その月の集計。月まとめ案件のカードは日々の案件から除き、月まとめ案件として別に足し込む。
+ * その月の集計。月末集計案件のカードは日々の案件から除き、月末集計案件として別に足し込む。
  * 支払先ごとの集計は、自社正社員を1人ずつ分けて売上を出す。
  */
 export function monthSummary(db: DB, month: string) {
@@ -56,7 +56,7 @@ export function monthSummary(db: DB, month: string) {
     if (p.kind === 'self') return { key: `self:${j.driverId}`, label: `${driver(j)?.displayName}（自社正社員）` }
     return { key: p.key, label: p.kind === 'driver' ? `${p.short}（個人）` : p.short, official: p.officialName }
   })
-  // 月まとめ案件：請求は案件の請求先へ、支払は各ドライバーの支払先へ。支払先別の売上は稼働日数で按分
+  // 月末集計案件：請求は案件の請求先へ、支払は各ドライバーの支払先へ。支払先別の売上は稼働日数で按分
   for (const r of mrows) {
     const cl = db.clients.find((c) => c.id === r.c.clientId)
     addTo(byClient, cl ? `client:${cl.id}` : 'client:none', cl?.name ?? '（請求先未設定）', cl?.officialName, { count: r.days, bill: r.bill, pay: rowPay(r) })
@@ -70,4 +70,7 @@ export function monthSummary(db: DB, month: string) {
   byPayee.sort((a, b) => Number(a.key.startsWith('self:')) - Number(b.key.startsWith('self:')))
   return { mrows, monthJobs, byClient, byPayee }
 }
+/** 支払先の一覧（委託会社・個人・自社） */
+export const payeeList = (db: DB): Payee[] => [...new Map(db.drivers.map((d) => payeeOf(db, d.id)).filter((p): p is Payee => !!p).map((p) => [p.key, p])).values()]
+
 export type { MonthlyRow }

@@ -98,7 +98,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
       {!closed && (
         <div className="notice">
           この月はまだ締めていません。帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に管理表が変わっています」と表示されるので、帳票の「管理表から作り直す」で更新してください）。
-          <a className="small" href="#billing">締めは「請求・支払」で →</a>
+          <a className="small" href="#ledger">月の締めは「管理表」で行います</a>
         </div>
       )}
       <div className="card">
@@ -108,7 +108,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
       <div className="card">
         <h3>支払明細書（支払先ごと）</h3>
         {section('payment', byPayee)}
-        <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です（自社正社員の売上は「請求・支払」の「支払先別」タブで確認できます）。</p>
+        <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
       </div>
     </>
   )

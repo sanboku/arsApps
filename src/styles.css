@@ -122,6 +122,11 @@ tr.clickable { cursor: pointer; }
 .crumbs a:hover { color: var(--primary); }
 .crumbs .sep { margin: 0 8px; color: #b3b8cf; }
 .crumbs .here { color: var(--text); font-weight: 700; }
+.crumbs a { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.crumbs a:hover { text-decoration-color: currentColor; }
+.crumb-siblings { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.crumb-siblings a { font-size: 12px; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px; text-decoration: none; }
+.crumb-siblings a:hover { color: var(--primary); border-color: var(--primary); }
 .scrim { display: none; }
 
 .page { max-width: 1180px; padding: 12px 20px 24px; }
@@ -297,6 +302,7 @@ tr.clickable { cursor: pointer; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
   .page { padding: 10px 12px 20px; }
   .crumbs { padding: 10px 12px 0; }
+  .crumb-siblings { display: none; }
   .topbar { padding: 0 12px; gap: 10px; }
   .top-user { display: none; }
   .toolbar .row { flex-wrap: wrap; }

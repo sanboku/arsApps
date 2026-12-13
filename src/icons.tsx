@@ -21,6 +21,30 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M13 3.5V8h4M9 12h6M9 15h6M9 18h3" transform="translate(-1 0)" />
     </>
   ),
+  ledger: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M4 9h16M4 14.5h16M10 9v11" />
+    </>
+  ),
+  monthly: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+      <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 15l2 2 4-4" />
+    </>
+  ),
+  rates: (
+    <>
+      <path d="M3.5 12.5V5a1.5 1.5 0 0 1 1.5-1.5h7.5l8 8-9 9z" />
+      <circle cx="8" cy="8" r="1.5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 20V9l8-5 8 5v11z" />
+      <path d="M9.5 20v-5.5h5V20M8 11h.01M16 11h.01" />
+    </>
+  ),
   drivers: (
     <>
       <circle cx="12" cy="8" r="3.5" />
