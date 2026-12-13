@@ -1,70 +1,34 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { entryBill, entryPay, fmtMD, isClosed, itemPayUnit, monthlyRows, payeeOf, pieceText, profitRate, routeText, today, uid, withPiece, yen } from '../store'
-import type { BillingDoc, Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, SendStatus, Settings } from '../types'
+import { entryBill, entryPay, fmtMD, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { JobForm, Modal } from '../components'
-import DocEditor, { SEND_STATUSES, buildDoc, partyTotal } from './DocEditor'
+import { monthSummary, rateText, rowPay } from '../billing'
 
-type Tab = 'ledger' | 'client' | 'payee' | 'docs' | 'monthly' | 'rates' | 'settings'
+type Tab = 'ledger' | 'client' | 'payee' | 'monthly' | 'rates' | 'settings'
 const TABS: [Tab, string][] = [
   ['ledger', '管理表'],
   ['client', '請求先別'],
   ['payee', '支払先別'],
-  ['docs', '帳票（請求書・支払明細）'],
   ['monthly', '月まとめ案件'],
   ['rates', '単価マスタ'],
   ['settings', '自社情報'],
 ]
 
-const rateText = (bill: number, pay: number) => {
-  const r = profitRate(bill, pay)
-  return r === null ? '—' : `${r}%`
-}
-
-/** 請求先・支払先ごとの集計 */
-function summarize(jobs: Job[], keyOf: (j: Job) => { key: string; label: string; official?: string } | null) {
-  const m = new Map<string, { key: string; label: string; official?: string; count: number; bill: number; pay: number; distance: number; advance: number }>()
-  for (const j of jobs) {
-    const k = keyOf(j)
-    if (!k) continue
-    const v = m.get(k.key) ?? { ...k, count: 0, bill: 0, pay: 0, distance: 0, advance: 0 }
-    v.count++
-    v.bill += j.billAmount
-    v.pay += j.payAmount
-    v.distance += j.distance ?? 0
-    v.advance += j.advance ?? 0
-    m.set(k.key, v)
-  }
-  return [...m.values()]
-}
-type SumRow = ReturnType<typeof summarize>[number]
-/** 集計に月まとめ案件の金額を足し込む */
-function addTo(list: SumRow[], key: string, label: string, official: string | undefined, add: Partial<SumRow>) {
-  let r = list.find((x) => x.key === key)
-  if (!r) list.push((r = { key, label, official, count: 0, bill: 0, pay: 0, distance: 0, advance: 0 }))
-  r.count += add.count ?? 0
-  r.bill += add.bill ?? 0
-  r.pay += add.pay ?? 0
-}
-/** 月まとめ案件の支払合計 */
-const rowPay = (r: MonthlyRow) => r.drivers.reduce((s, d) => s + d.pay, 0)
-
 export default function Billing({ store }: { store: Store }) {
   const { db, update } = store
-  const [month, setMonth] = useState(today().slice(0, 7))
+  const [month, setMonth] = useMonth()
   const [tab, setTab] = useState<Tab>('ledger')
   const [clientFilter, setClientFilter] = useState('')
   const [payeeFilter, setPayeeFilter] = useState('')
   const [doneFilter, setDoneFilter] = useState<'' | 'done' | 'open'>('')
   const [editJob, setEditJob] = useState<Job | null>(null)
-  const [openDoc, setOpenDoc] = useState<string | null>(null)
   const [entryFor, setEntryFor] = useState<{ caseId: string; driverId: string | null } | null>(null)
 
   const closed = isClosed(db, `${month}-01`)
   // 管理表の1行＝1案件。月まとめ案件のカードは行にせず、上の「月まとめ案件」でまとめて扱う
-  const mrows = monthlyRows(db, month)
-  const monthJobs = db.jobs.filter((j) => j.date.startsWith(month) && !j.monthlyId).sort((a, b) => a.date.localeCompare(b.date) || (a.pickupTime || a.dropoffTime).localeCompare(b.pickupTime || b.dropoffTime))
+  const { mrows, monthJobs, byClient, byPayee } = monthSummary(db, month)
   const client = (j: Job) => db.clients.find((c) => c.id === j.clientId)
   const driver = (j: Job) => db.drivers.find((d) => d.id === j.driverId)
   const payee = (j: Job) => payeeOf(db, j.driverId)
@@ -87,29 +51,13 @@ export default function Billing({ store }: { store: Store }) {
   const billAll = monthJobs.reduce((s, j) => s + j.billAmount, 0) + mrows.reduce((s, r) => s + r.bill, 0)
   const payAll = monthJobs.reduce((s, j) => s + j.payAmount, 0) + mrows.reduce((s, r) => s + rowPay(r), 0)
 
-  const byClient = summarize(monthJobs, (j) => (client(j) ? { key: `client:${j.clientId}`, label: client(j)!.name, official: client(j)!.officialName } : { key: 'client:none', label: '（請求先未設定）' }))
-  // 支払先ごと。自社正社員は支払はないが、売上を見るために1人ずつ分けて集計する
-  const byPayee = summarize(monthJobs, (j) => {
-    const p = payee(j)
-    if (!p) return { key: 'none', label: '（担当者未定）' }
-    if (p.kind === 'self') return { key: `self:${j.driverId}`, label: `${driver(j)?.displayName}（自社正社員）` }
-    return { key: p.key, label: p.kind === 'driver' ? `${p.short}（個人）` : p.short, official: p.officialName }
-  }).sort((a, b) => Number(a.key.startsWith('self:')) - Number(b.key.startsWith('self:')))
-  // 月まとめ案件：請求は案件の請求先へ、支払は各ドライバーの支払先へ。支払先別の売上は稼働日数で按分
-  for (const r of mrows) {
-    const cl = db.clients.find((c) => c.id === r.c.clientId)
-    addTo(byClient, cl ? `client:${cl.id}` : 'client:none', cl?.name ?? '（請求先未設定）', cl?.officialName, { count: r.days, bill: r.bill, pay: rowPay(r) })
-    for (const d of r.drivers) {
-      const dr = db.drivers.find((x) => x.id === d.driverId)
-      const share = r.days ? Math.round((r.bill * d.days) / r.days) : 0
-      if (d.payee?.kind === 'self') addTo(byPayee, `self:${d.driverId}`, `${dr?.displayName}（自社正社員）`, undefined, { count: d.days, bill: share })
-      else if (d.payee) addTo(byPayee, d.payee.key, d.payee.kind === 'driver' ? `${d.payee.short}（個人）` : d.payee.short, d.payee.officialName, { count: d.days, bill: share, pay: d.pay })
-    }
-  }
-  byPayee.sort((a, b) => Number(a.key.startsWith('self:')) - Number(b.key.startsWith('self:')))
   const selfRows = byPayee.filter((r) => r.key.startsWith('self:'))
   const payees = [...new Map(db.drivers.map((d) => payeeOf(db, d.id)).filter((p): p is Payee => !!p).map((p) => [p.key, p])).values()]
 
+  // 請求が定額の複数台案件：同じ日の同じ案件の車両数と、請求額を持つ1台目かどうか
+  const groupMembers = (j: Job) => db.jobs.filter((x) => x.groupId === j.groupId)
+  const groupSize = (j: Job) => groupMembers(j).length
+  const isCaseRep = (j: Job) => groupMembers(j).every((x) => (x.groupIndex ?? 0) >= (j.groupIndex ?? 0))
   const setJob = (id: string, patch: Partial<Job>) => update((db) => ({ ...db, jobs: db.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) }))
 
   const close = () => {
@@ -117,7 +65,6 @@ export default function Billing({ store }: { store: Store }) {
     const msg = `${month.replace('-', '年')}月を締めますか？\n締めると、この月の案件・金額は変更できなくなります。${warn.length ? `\n\n【確認】\n${warn.join('\n')}` : ''}`
     if (!confirm(msg)) return
     update((db) => ({ ...db, closedMonths: [...db.closedMonths, month] }))
-    setTab('docs')
   }
   const reopen = () => {
     if (!confirm('締めを解除しますか？\n案件・金額が再び変更できるようになります。作成済みの帳票はそのまま残ります（必要なら「作り直す」で更新してください）。')) return
@@ -172,6 +119,8 @@ export default function Billing({ store }: { store: Store }) {
       <div className="tabs">
         {TABS.map(([k, label]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
       </div>
+
+      <p className="small muted">請求書・支払明細書の作成は、画面上部のメニューの「帳票」から行います。</p>
 
       {tab === 'ledger' && (
         <div className="card">
@@ -251,7 +200,16 @@ export default function Billing({ store }: { store: Store }) {
                       <td className="right"><input className="num short" type="number" min={0} disabled={closed} value={j.distance ?? ''} onChange={(e) => setJob(j.id, { distance: e.target.value === '' ? undefined : +e.target.value })} /></td>
                       <td className="right"><input className="num mid" type="number" min={0} disabled={closed} value={j.advance || ''} onChange={(e) => setJob(j.id, { advance: e.target.value === '' ? undefined : +e.target.value })} /></td>
                       <td className="nowrap"><i className="dot" style={{ background: client(j)?.color }} />{client(j)?.name ?? <span className="danger">未設定</span>}</td>
-                      <td className="right"><input className="num" type="number" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.billAmount} onChange={(e) => setJob(j.id, { billAmount: +e.target.value })} /></td>
+                      <td className="right">
+                        {j.billPerCase && j.groupId ? (
+                          // 請求が定額の複数台案件：請求額は1台目だけに表示（変更はカードの編集画面で）
+                          j.billAmount > 0 || isCaseRep(j) ? (
+                            <><button className="link" onClick={() => setEditJob(j)}>{yen(j.billAmount)}</button><div className="small muted">定額・{groupSize(j)}台分</div></>
+                          ) : <span className="small muted">定額（1台目に計上）</span>
+                        ) : (
+                          <input className="num" type="number" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.billAmount} onChange={(e) => setJob(j.id, { billAmount: +e.target.value })} />
+                        )}
+                      </td>
                       <td className="right"><input className="num" type="number" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.payAmount} onChange={(e) => setJob(j.id, { payAmount: +e.target.value })} /></td>
                       <td className="right nowrap">{rateText(j.billAmount, j.payAmount)}</td>
                       <td><input className="note-input" disabled={closed} value={j.note} onChange={(e) => setJob(j.id, { note: e.target.value })} /></td>
@@ -332,7 +290,6 @@ export default function Billing({ store }: { store: Store }) {
         </div>
       )}
 
-      {tab === 'docs' && <DocsTab store={store} month={month} closed={closed} onClose={close} onOpen={setOpenDoc} byClient={byClient} byPayee={byPayee} />}
       {tab === 'monthly' && <MonthlyTab store={store} payees={payees} />}
       {tab === 'rates' && <RatesTab store={store} payees={payees} />}
       {tab === 'settings' && <SettingsTab store={store} />}
@@ -348,96 +305,7 @@ export default function Billing({ store }: { store: Store }) {
         />
       )}
       {editJob && <JobForm db={db} initial={editJob} isNew={false} onSave={update} onDelete={update} onClose={() => setEditJob(null)} />}
-      {openDoc && db.docs.find((d) => d.id === openDoc) && (
-        <DocEditor
-          doc={db.docs.find((d) => d.id === openDoc)!}
-          settings={db.settings}
-          onChange={(doc) => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? doc : d)) }))}
-          onRegenerate={() => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id } : d)) }))}
-          onClose={() => setOpenDoc(null)}
-        />
-      )}
     </div>
-  )
-}
-
-/** 帳票タブ：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
-function DocsTab({ store, month, closed, onClose, onOpen, byClient, byPayee }: {
-  store: Store
-  month: string
-  closed: boolean
-  onClose: () => void
-  onOpen: (id: string) => void
-  byClient: ReturnType<typeof summarize>
-  byPayee: ReturnType<typeof summarize>
-}) {
-  const { db, update } = store
-  const docOf = (kind: BillingDoc['kind'], key: string) => db.docs.find((d) => d.month === month && d.kind === kind && d.partyKey === key)
-  /** 帳票を開く（なければ管理表から作成） */
-  const open = (kind: BillingDoc['kind'], key: string) => {
-    const existing = docOf(kind, key)
-    if (existing) return onOpen(existing.id)
-    const seq = db.docs.filter((d) => d.month === month && d.kind === kind).length + 1
-    const doc = buildDoc(db, month, kind, key, `${month.replace('-', '')}-${kind === 'invoice' ? 'S' : 'P'}${String(seq).padStart(3, '0')}`)
-    update((db) => ({ ...db, docs: [...db.docs, doc] }))
-    onOpen(doc.id)
-  }
-  const section = (kind: BillingDoc['kind'], rows: ReturnType<typeof summarize>) => (
-    <table>
-      <thead><tr><th>宛先（略称）</th><th>正式名称</th><th className="right">件数</th><th className="right">金額（税抜）</th><th className="right">立替金</th><th>作成</th><th>送付状況</th><th></th></tr></thead>
-      <tbody>
-        {rows.filter((r) => r.key.startsWith('client:') || r.key.startsWith('company:') || r.key.startsWith('driver:')).map((r) => {
-          const ok = r.key !== 'client:none'
-          const doc = docOf(kind, r.key)
-          // 帳票を作った後に管理表（金額・立替金）が変わっていたら知らせる
-          const changed = doc && doc.sourceTotal !== undefined && doc.sourceTotal !== partyTotal(db, month, kind, r.key)
-          return (
-            <tr key={r.key}>
-              <td>{r.label}</td>
-              <td className="muted">{r.official ?? ''}</td>
-              <td className="right">{r.count}</td>
-              <td className="right">{yen(kind === 'invoice' ? r.bill : r.pay)}</td>
-              <td className="right">{r.advance ? yen(r.advance) : '—'}</td>
-              <td>
-                {!ok ? <span className="muted">対象外</span> : !doc ? <span className="muted">未作成</span> : doc.edited ? '編集済み' : '作成済み'}
-                {changed && <div className="small warn-text">作成後に管理表が変わっています</div>}
-              </td>
-              <td>
-                {doc ? (
-                  <select className={`send-${doc.sendStatus ?? '未送付'}`} value={doc.sendStatus ?? '未送付'} onChange={(e) => {
-                    const v = e.target.value as SendStatus
-                    update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? { ...d, sendStatus: v, sentAt: v === '送付済み' ? today() : d.sentAt } : d)) }))
-                  }}>
-                    {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
-                  </select>
-                ) : <span className="muted">—</span>}
-                {doc?.sendStatus === '送付済み' && doc.sentAt && <div className="small muted">{fmtMD(doc.sentAt)} 送付</div>}
-              </td>
-              <td className="nowrap">{ok && <button className="small" onClick={() => open(kind, r.key)}>{doc ? '編集' : '作成して編集'}</button>}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
-  )
-  return (
-    <>
-      {!closed && (
-        <div className="notice">
-          この月はまだ締めていません。帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に管理表が変わっています」と表示されるので、帳票の「管理表から作り直す」で更新してください）。
-          <button className="small" onClick={onClose}>この月を締める</button>
-        </div>
-      )}
-      <div className="card">
-        <h3>請求書（請求先ごと）</h3>
-        {section('invoice', byClient)}
-      </div>
-      <div className="card">
-        <h3>支払明細書（支払先ごと）</h3>
-        {section('payment', byPayee)}
-        <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です（自社正社員の売上は「支払先別」タブで確認できます）。</p>
-      </div>
-    </>
   )
 }
 
@@ -712,14 +580,13 @@ function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
       </div>
       <div className="scroll-x">
         <table>
-          <thead><tr><th>案件名</th><th>請求先</th><th>品目と単価（請求／支払）</th><th className="right">予定表のカード</th></tr></thead>
+          <thead><tr><th>案件名</th><th>請求先</th><th>品目と単価（請求／支払）</th></tr></thead>
           <tbody>
             {db.monthlyCases.map((c) => (
               <tr key={c.id} className="clickable" onClick={() => setEdit(c)}>
                 <td><b>{c.name}</b>{c.note && <div className="small muted">{c.note}</div>}</td>
                 <td>{db.clients.find((x) => x.id === c.clientId)?.name ?? '（未設定）'}</td>
                 <td className="small">{c.items.map((it) => `${it.name}：請求@${it.billUnit}／支払@${it.payUnit}${Object.keys(it.payByPayee).length ? '（支払先別あり）' : ''}`).join('　')}</td>
-                <td className="right">{db.jobs.filter((j) => j.monthlyId === c.id).length}枚</td>
               </tr>
             ))}
           </tbody>

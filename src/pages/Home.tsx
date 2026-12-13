@@ -5,7 +5,8 @@ const TILES = [
   { href: '#schedule', icon: '📅', title: '案件予定表', desc: 'ドライバー×日付で案件を管理' },
   { href: '#drivers', icon: '👤', title: 'ドライバー管理', desc: '登録・連絡先・表示設定' },
   { href: '#clients', icon: '🏢', title: '請求先管理', desc: '請求先とカード色の設定' },
-  { href: '#billing', icon: '💴', title: '請求・支払管理', desc: '月次集計・Excel出力' },
+  { href: '#billing', icon: '💴', title: '請求・支払管理', desc: '管理表・締め・単価' },
+  { href: '#docs', icon: '🧾', title: '帳票', desc: '請求書・支払明細書・PDF' },
   { href: '#vehicles', icon: '🚚', title: '車両管理', desc: '車検・修理・貸出' },
 ]
 

@@ -85,6 +85,8 @@ export interface Job {
   piece?: Piece
   /** 月まとめ案件のカード。金額はカードでは持たず、月末に管理表でまとめて入力する */
   monthlyId?: ID
+  /** 複数台案件で、請求は台数に関係なく定額（案件全体で1件分）。請求額は1台目のカードだけが持ち、他の車両は0円 */
+  billPerCase?: boolean
 }
 
 /**

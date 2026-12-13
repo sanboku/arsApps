@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, emptyJob, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
+import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, emptyJob, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -68,7 +68,7 @@ export function ColorPicker({ value, fallback, onChange }: { value?: string; fal
 }
 
 type Scope = 'one' | 'future'
-const SHARED_KEYS = ['clientId', 'pickups', 'dropoffs', 'pickupTime', 'dropoffTime', 'note', 'color', 'distance'] as const
+const SHARED_KEYS = ['clientId', 'pickups', 'dropoffs', 'pickupTime', 'dropoffTime', 'note', 'color', 'distance', 'billPerCase'] as const
 const pickShared = (j: Job) => Object.fromEntries(SHARED_KEYS.map((k) => [k, j[k]])) as Pick<Job, (typeof SHARED_KEYS)[number]>
 const SERIES_LABEL: Record<SeriesType, string> = { fixed: '固定業務', regular: '定期案件' }
 const DEFAULT_RULE: RecurRule = { freq: 'dow', dows: [1, 2, 3, 4, 5], holidays: false, interval: 1 }
@@ -91,7 +91,8 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   onDelete?: (fn: (db: DB) => DB) => void
   onClose: () => void
 }) {
-  const [job, setJob] = useState<Job>(() => emptyJob(initial))
+  // 請求が定額の複数台案件は、フォームでは案件全体の請求額を表示・入力する
+  const [job, setJob] = useState<Job>(() => emptyJob(initial.billPerCase && initial.groupId ? { ...initial, billAmount: caseBill(db.jobs.filter((j) => j.date === initial.date), initial.groupId) } : initial))
   const origType: SeriesType | '' = initial.seriesId ? initial.seriesType ?? 'regular' : ''
   const [seriesType, setSeriesType] = useState<SeriesType | ''>(isNew ? defaultType ?? '' : origType)
   const [rule, setRule] = useState<RecurRule>(initial.seriesRule ?? DEFAULT_RULE)
@@ -176,6 +177,8 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           id: uid(),
           date: d,
           driverId: k === 0 ? clean.driverId : null, // 2台目以降は担当未定で作成
+          billAmount: clean.billPerCase && k > 0 ? 0 : clean.billAmount, // 定額なら請求は1台目だけ
+          billPerCase: vehicles > 1 ? clean.billPerCase : undefined,
           seriesId: sid,
           groupId: gid,
           groupIndex: gid ? k + 1 : undefined,
@@ -215,6 +218,11 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           }),
           ...add,
         ]
+        // 請求が定額の複数台案件：各日の案件全体の請求額を1台目にだけ持たせる。定額をやめたら全車両に1台分ずつ
+        for (const g of new Set([...groups, gid].filter((x): x is string => !!x))) {
+          if (self.billPerCase) jobs = setCaseBill(jobs, g, self.billAmount)
+          else if (original?.billPerCase) jobs = jobs.map((j) => (j.groupId === g ? { ...j, billPerCase: undefined, billAmount: self.billAmount } : j))
+        }
         // この日の全車両（複数台なら全台）を繰り返しの「枠」として扱う
         const slots = jobs.filter((j) => j.id === self.id || (gid && j.groupId === gid && j.date === self.date))
         const slotIds = new Set(slots.map((j) => j.id))
@@ -243,10 +251,18 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
     if (locked) return alert('締め済みの月の案件は削除できません。請求・支払管理で締めを解除してください。')
     const msg = wholeGroup ? `この案件の全${siblings.length + 1}台を削除しますか？` : scope === 'future' ? 'この日以降の同じ繰り返しカードをすべて削除しますか？' : 'この案件を削除しますか？'
     if (!confirm(msg)) return
-    onDelete?.((db) => ({ ...db, jobs: db.jobs.filter((j) => !(matchesScope(j) || (wholeGroup && j.groupId === job.groupId))) }))
+    onDelete?.((db) => {
+      const removed = (j: Job) => matchesScope(j) || (wholeGroup && j.groupId === job.groupId)
+      let jobs = db.jobs.filter((j) => !removed(j))
+      // 定額の複数台案件から1台だけ減らしたときは、案件全体の請求額を残りの車両に引き継ぐ
+      for (const g of new Set(db.jobs.filter((j) => removed(j) && j.billPerCase && j.groupId).map((j) => j.groupId!))) jobs = setCaseBill(jobs, g, caseBill(db.jobs, g))
+      return { ...db, jobs }
+    })
     onClose()
   }
 
+  /** 複数台の案件か（新規は台数、編集は同じ案件の他の車両があるか） */
+  const multi = isNew ? vehicles > 1 : siblings.length + extra.length > 0
   const toggleDow = (d: number) => setRule((r) => ({ ...r, dows: r.dows.includes(d) ? r.dows.filter((x) => x !== d) : [...r.dows, d] }))
   const clientColor = db.clients.find((c) => c.id === job.clientId)?.color ?? '#94a3b8'
 
@@ -255,7 +271,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
       <div className="job-form">
       {header && <div className="job-form-header">{header}</div>}
       <div className="form col">
-        <div className="grid2">
+        <div className={isNew ? 'grid-date-row' : 'grid2'}>
           <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : ''}</span>
             <input type="date" value={job.date} onChange={(e) => set('date', e.target.value)} />
           </label>
@@ -264,6 +280,11 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
               <DriverOptions db={db} />
             </select>
           </label>
+          {isNew && (
+            <label className="field" title="台数分のカードを作ります。2台目以降は「担当者未定」に入るので、予定表でドラッグして割り当ててください。"><span>台数</span>
+              <input type="number" min={1} max={20} value={vehicles} onChange={(e) => setVehicles(Math.min(20, Math.max(1, +e.target.value)))} />
+            </label>
+          )}
         </div>
         {locked && <p className="small warn-text">この案件は締め済みの月のため変更できません（締め解除は「請求・支払管理」から）。</p>}
         <label className="field"><span>請求先</span>
@@ -315,12 +336,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           {job.piece && <span className="small muted">請求 {yen(job.billAmount)} ／ 支払 {yen(job.payAmount)}</span>}
         </div>
         {job.piece ? (
-          <div className={`amount-row cols-${isNew ? 5 : 4}`}>
-            {isNew && (
-              <label className="field"><span>台数</span>
-                <input type="number" min={1} max={20} value={vehicles} onChange={(e) => setVehicles(Math.min(20, Math.max(1, +e.target.value)))} />
-              </label>
-            )}
+          <div className="amount-row cols-4">
             <label className="field"><span>数量</span>
               <input type="number" min={0} value={job.piece.qty || ''} placeholder="後から入力可" onChange={(e) => setPiece({ qty: +e.target.value })} />
             </label>
@@ -338,17 +354,18 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           </div>
         ) : (
           <div className="grid3">
-            {isNew && (
-              <label className="field"><span>台数</span>
-                <input type="number" min={1} max={20} value={vehicles} onChange={(e) => setVehicles(Math.min(20, Math.max(1, +e.target.value)))} />
-              </label>
-            )}
-            <label className="field"><span>請求額(円){(isNew ? vehicles > 1 : !!job.groupId) ? ' ※1台あたり' : ''}</span>
+            <label className="field"><span>請求額(円){job.billPerCase && multi ? ' ※案件全体' : multi ? ' ※1台あたり' : ''}</span>
               <input type="number" min={0} value={job.billAmount} onChange={(e) => set('billAmount', +e.target.value)} />
             </label>
-            <label className="field"><span>支払額(円)</span>
+            <label className="field"><span>支払額(円){multi ? ' ※1台あたり' : ''}</span>
               <input type="number" min={0} value={job.payAmount} onChange={(e) => set('payAmount', +e.target.value)} />
             </label>
+            {multi && (
+              <div className="field">
+                <span>請求の計算</span>
+                <label className="inline small case-bill"><input type="checkbox" checked={!!job.billPerCase} onChange={(e) => set('billPerCase', e.target.checked || undefined)} />台数に関係なく定額</label>
+              </div>
+            )}
           </div>
         )}
           </>
@@ -357,7 +374,6 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           <span>カードの色（「自動」は請求先の色）</span>
           <ColorPicker value={job.color} fallback={clientColor} onChange={(v) => set('color', v)} />
         </div>
-        {isNew && vehicles > 1 && <p className="small muted">台数分のカードを作成します。2台目以降は「担当者未定」に入るので、予定表でドラッグして割り当ててください。</p>}
       </div>
       <div className="form col">
 

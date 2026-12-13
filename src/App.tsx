@@ -6,6 +6,7 @@ import Schedule from './pages/Schedule'
 import Drivers from './pages/Drivers'
 import Clients from './pages/Clients'
 import Billing from './pages/Billing'
+import Docs from './pages/Docs'
 import Vehicles from './pages/Vehicles'
 
 const PAGES = {
@@ -14,6 +15,7 @@ const PAGES = {
   drivers: { label: 'ドライバー', C: Drivers },
   clients: { label: '請求先', C: Clients },
   billing: { label: '請求・支払', C: Billing },
+  docs: { label: '帳票', C: Docs },
   vehicles: { label: '車両管理', C: Vehicles },
 } as const
 export type PageKey = keyof typeof PAGES

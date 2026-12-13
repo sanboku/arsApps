@@ -85,8 +85,12 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   const unitOf = (j: Job) => (j.piece ? (kind === 'invoice' ? j.piece.billUnit : j.piece.payUnit) : 0)
 
   // まとめる単位：繰り返しの案件は同じシリーズ・同じ内容・同じ金額（個配は同じ単価）ごと
+  // 請求が定額の複数台案件は、請求書では1台目の行だけにする（他の車両は0円なので出さない）
+  const caseSize = (j: Job) => db.jobs.filter((x) => x.groupId === j.groupId).length
+  const isRep = (j: Job) => db.jobs.filter((x) => x.groupId === j.groupId).every((x) => (x.groupIndex ?? 0) >= (j.groupIndex ?? 0))
+  const caseText = (j: Job) => (kind === 'invoice' && j.billPerCase && j.groupId ? `（${caseSize(j)}台・定額）` : '')
   const groups = new Map<string, Job[]>()
-  for (const j of jobs) {
+  for (const j of jobs.filter((x) => !(kind === 'invoice' && x.billPerCase && x.groupId && !isRep(x)))) {
     const price = j.piece ? `p${unitOf(j)}${j.piece.unit}` : amountOf(j)
     const key = j.seriesId ? `s:${j.seriesId}:${price}:${whoOf(j)}:${routeText(j)}` : `j:${j.id}`
     groups.set(key, [...(groups.get(key) ?? []), j])
@@ -104,8 +108,8 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
       const days = g.length > 1 ? `${worked}日 計` : ''
       return { date, text: `${routeText(j)}　${days}${pieceText({ ...j.piece, qty }, unitOf(j))}${kmText}${whoOf(j)}`, advance, amount }
     }
-    if (g.length === 1) return { date, text: `${routeText(j)}${kmText}${whoOf(j)}`, advance, amount }
-    return { date, text: `${routeText(j)}　${g.length}回 × @${amountOf(j).toLocaleString()}${kmText}${whoOf(j)}`, advance, amount }
+    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, advance, amount }
+    return { date, text: `${routeText(j)}${caseText(j)}　${g.length}回 × @${amountOf(j).toLocaleString()}${kmText}${whoOf(j)}`, advance, amount }
   })
   lines.unshift(...monthlyLines(db, month, kind, partyKey))
   return {

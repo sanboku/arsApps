@@ -127,6 +127,19 @@ export const withPiece = (j: Job): Job => (j.piece ? { ...j, billAmount: j.piece
 /** 個配の表示（例：120個 × @100） */
 export const pieceText = (p: Piece, unitPrice: number) => `${p.qty.toLocaleString()}${p.unit} × @${unitPrice.toLocaleString()}`
 
+/**
+ * 請求が定額の複数台案件：グループの請求額を1台目（いちばん番号の小さい車両）にだけ持たせ、他は0円にする。
+ * 台数が増減しても、案件全体の請求額 amount は変わらない。
+ */
+export function setCaseBill(jobs: Job[], groupId: string, amount: number): Job[] {
+  const members = jobs.filter((j) => j.groupId === groupId)
+  if (!members.length) return jobs
+  const rep = members.reduce((a, b) => ((a.groupIndex ?? 0) <= (b.groupIndex ?? 0) ? a : b))
+  return jobs.map((j) => (j.groupId === groupId ? { ...j, billPerCase: true, billAmount: j.id === rep.id ? amount : 0 } : j))
+}
+/** 定額の複数台案件の、案件全体の請求額 */
+export const caseBill = (jobs: Job[], groupId: string) => jobs.filter((j) => j.groupId === groupId).reduce((s, j) => s + j.billAmount, 0)
+
 /** 担当者が変わったときの支払額（単価マスタ適用中なら支払先に応じた額・単価に） */
 export function repriceForDriver(db: DB, j: Job, driverId: string | null): Job {
   const r = db.rates.find((x) => x.id === j.rateId)
@@ -358,3 +371,23 @@ export function useDB() {
   return { db, update, reset }
 }
 export type Store = ReturnType<typeof useDB>
+
+/** 請求・支払と帳票で共通の「表示中の月」（ブラウザを閉じるまで覚えておく） */
+export function useMonth(): [string, (m: string) => void] {
+  const [month, setMonthState] = useState(() => {
+    try {
+      return sessionStorage.getItem('arsapps-month') || today().slice(0, 7)
+    } catch {
+      return today().slice(0, 7)
+    }
+  })
+  const setMonth = (m: string) => {
+    setMonthState(m)
+    try {
+      sessionStorage.setItem('arsapps-month', m)
+    } catch {
+      /* noop */
+    }
+  }
+  return [month, setMonth]
+}

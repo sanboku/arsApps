@@ -174,6 +174,8 @@ tr.clickable:hover { background: #f1f5f9; }
 .job-form > .note-field, .job-form > .actions, .job-form > .job-form-header { grid-column: 1 / -1; }
 .reg-tabs { align-self: start; justify-self: start; }
 .job-form .rate-row { grid-template-columns: 2fr 1fr 1fr; }
+.grid-date-row { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 12px; }
+.case-bill { margin-top: 4px; white-space: nowrap; }
 .piece-toggle { display: flex; justify-content: space-between; align-items: center; margin-bottom: -4px; }
 .amount-row { display: grid; gap: 8px; }
 .amount-row.cols-4 { grid-template-columns: repeat(4, 1fr); }
@@ -225,6 +227,7 @@ tr.clickable:hover { background: #f1f5f9; }
   .sched col.c-name { width: 96px; }
   .search-grid { grid-template-columns: 1fr 1fr; }
   .job-form { grid-template-columns: 1fr; }
+  .grid-date-row { grid-template-columns: 1fr 1fr; }
   .search-grid > input:first-child { grid-column: 1 / -1; }
   .sched th.sticky { font-size: 12px; }
   .sched th.sticky2 { left: 96px; }
