@@ -248,8 +248,9 @@ tr.clickable { cursor: pointer; }
 .job-form > .note-field, .job-form > .actions, .job-form > .job-form-header { grid-column: 1 / -1; }
 .reg-tabs { align-self: start; justify-self: start; }
 .job-form .rate-row { grid-template-columns: 2fr 1fr 1fr; }
-.grid-date-row { display: grid; grid-template-columns: 1.7fr 1fr 1.8fr 0.8fr; gap: 10px; }
-.grid-date-row.edit { grid-template-columns: 1.7fr 1fr 2.6fr; }
+.grid-date-row { display: grid; grid-template-columns: 1.45fr 1.45fr 1.4fr 0.7fr; gap: 8px; }
+.grid-date-row.edit { grid-template-columns: 1.4fr 1.4fr 2fr; }
+.grid-date-row input[type='date'] { padding-left: 6px; padding-right: 4px; }
 .case-bill { margin-top: 4px; white-space: nowrap; }
 .piece-toggle { display: flex; justify-content: space-between; align-items: center; margin-bottom: -4px; }
 .amount-row { display: grid; gap: 8px; }

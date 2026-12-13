@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, covers, emptyJob, jobEnd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
+import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -116,8 +116,6 @@ export function ColorPicker({ value, fallback, onChange }: { value?: string; fal
 }
 
 type Scope = 'one' | 'future'
-/** 月/日（曜日なし。狭い欄の見出し用） */
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`
 const SHARED_KEYS = ['clientId', 'pickups', 'dropoffs', 'pickupTime', 'dropoffTime', 'note', 'color', 'distance', 'billPerCase'] as const
 const pickShared = (j: Job) => Object.fromEntries(SHARED_KEYS.map((k) => [k, j[k]])) as Pick<Job, (typeof SHARED_KEYS)[number]>
 const SERIES_LABEL: Record<SeriesType, string> = { fixed: '固定業務', regular: '定期案件' }
@@ -167,6 +165,22 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
     })
   }
   /** 単価適用中に担当者を変えたら、支払先に応じた支払額に更新 */
+  /**
+   * 積み日・降ろし日。内部では「積み日（date）＋日数（days）」で持つ。
+   * 積み日を変えたとき、同じ日の案件は降ろし日も一緒に動かし、別の日なら降ろし日はそのまま（積み日より前にはしない）。
+   */
+  const daysBetween = (a: string, b: string) => Math.round((parseYmd(b).getTime() - parseYmd(a).getTime()) / 86400000)
+  const setPickupDate = (d: string) =>
+    setJob((j) => {
+      if ((j.days ?? 1) <= 1) return { ...j, date: d }
+      const n = Math.min(31, daysBetween(d, jobEnd(j)) + 1)
+      return { ...j, date: d, days: n > 1 ? n : undefined }
+    })
+  const setDropoffDate = (d: string) =>
+    setJob((j) => {
+      const n = Math.min(31, Math.max(1, daysBetween(j.date, d) + 1))
+      return { ...j, days: n > 1 ? n : undefined }
+    })
   const setDriver = (driverId: string | null) => setJob((j) => repriceForDriver(db, j, driverId))
   /** 単価・精算方法の選択（"r:単価ID" / "m:月末集計案件ID" / 手入力） */
   const setPricing = (v: string) => {
@@ -324,14 +338,11 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
       {header && <div className="job-form-header">{header}</div>}
       <div className="form col">
         <div className={isNew ? 'grid-date-row' : 'grid-date-row edit'}>
-          <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : (job.days ?? 1) > 1 ? `（〜${md(jobEnd(job))}まで）` : ''}</span>
-            <input type="date" value={job.date} onChange={(e) => set('date', e.target.value)} />
+          <label className="field"><span>積み日{isNew && seriesType ? '（開始日）' : ''}</span>
+            <input type="date" value={job.date} onChange={(e) => e.target.value && setPickupDate(e.target.value)} />
           </label>
-          <label className="field" title="1日で終わらない案件は日数を入れると、予定表で日をまたいで表示されます"><span>日数</span>
-            <NumInput value={job.days ?? 1} onChange={(e) => {
-              const n = Math.min(31, Math.max(1, Math.round(+e.target.value) || 1)) // 1〜31日
-              set('days', n > 1 ? n : undefined)
-            }} />
+          <label className="field" title="1日で終わらない案件は、降ろし日を後の日にすると予定表で日をまたいで表示されます（最長31日）"><span>降ろし日{(job.days ?? 1) > 1 ? `（${job.days}日間）` : ''}</span>
+            <input type="date" value={jobEnd(job)} min={job.date} max={addDays(job.date, 30)} onChange={(e) => e.target.value && setDropoffDate(e.target.value)} />
           </label>
           <label className="field"><span>担当者{isNew ? (vehicles > 1 ? '（1台目）' : '') : siblings.length > 0 || extra.length > 0 ? `（${job.groupIndex ?? 1}台目）` : ''}</span>
             <select value={job.driverId ?? ''} onChange={(e) => setDriver(e.target.value || null)}>
