@@ -4,11 +4,14 @@ import { today, yen } from '../store'
 import { monthSummary } from '../billing'
 
 /**
- * グラフ：請求先ごとの売上（請求額・税抜）を、7月始まりの1年（年度）で月ごとに積み上げ棒で表示。
+ * グラフ：請求先ごとの売上（請求額・税抜）を、7月始まりの1年（年度）で月ごとの折れ線グラフにする。
+ * まだ来ていない月は線を引かない（0円に落ちて見えないように）。
+ * 見たい請求先だけを選んで表示できる（選んだ内容はこのブラウザに覚えておく）。
  * 色は請求先の登録順に固定（検証済みの8色。CVD・明度の基準を満たす順番）。9社目以降は「その他」にまとめる。
  */
 const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']
 const OTHER = '#9aa1b8'
+const TOTAL = '#262a46' // 合計の線（文字と同じ色・点線）
 
 /** 年度の開始年（7月〜翌6月）。12月なら同じ年、3月なら前の年 */
 const fiscalYearOf = (ymd: string) => (+ymd.slice(5, 7) >= 7 ? +ymd.slice(0, 4) : +ymd.slice(0, 4) - 1)
@@ -18,8 +21,8 @@ const fyMonths = (fy: number) =>
     return `${m >= 7 ? fy : fy + 1}-${String(m).padStart(2, '0')}`
   })
 const mLabel = (ym: string) => `${+ym.slice(5, 7)}月`
-/** 軸の目盛り用：万円で短く */
-const man = (n: number) => (n === 0 ? '0' : n >= 10000 ? `${(n / 10000).toLocaleString(undefined, { maximumFractionDigits: 1 })}万` : n.toLocaleString())
+/** 軸・表の目盛り用：万円で短く */
+const man = (n: number) => (n === 0 ? '0' : Math.abs(n) >= 10000 ? `${(n / 10000).toLocaleString(undefined, { maximumFractionDigits: 1 })}万` : n.toLocaleString())
 /** きりのよい目盛り幅 */
 function niceStep(max: number, ticks = 5) {
   const raw = max / ticks
@@ -29,12 +32,29 @@ function niceStep(max: number, ticks = 5) {
 }
 
 type Series = { key: string; name: string; color: string }
+const PREF = 'arsapps-chart-hidden'
 
 export default function Charts({ store }: { store: Store }) {
   const { db } = store
   const [fy, setFy] = useState(() => fiscalYearOf(today()))
-  const [hover, setHover] = useState<{ m: number; s: string; x: number; y: number } | null>(null)
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [hoverM, setHoverM] = useState<number | null>(null)
+  // 外している請求先（選択はこのブラウザに保存）
+  const [hidden, setHiddenState] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(PREF)
+      return new Set(saved ? JSON.parse(saved) : ['total']) // 最初は合計の線を出さない（ほかの線が小さく見えるため）
+    } catch {
+      return new Set(['total'])
+    }
+  })
+  const setHidden = (n: Set<string>) => {
+    setHiddenState(n)
+    try {
+      localStorage.setItem(PREF, JSON.stringify([...n]))
+    } catch {
+      /* noop */
+    }
+  }
   const wrap = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(900)
   useEffect(() => {
@@ -47,46 +67,73 @@ export default function Charts({ store }: { store: Store }) {
   }, [])
 
   const months = fyMonths(fy)
+  const curMonth = today().slice(0, 7)
   // 請求先の並び（登録順）で色を固定。9社目以降と請求先未設定は「その他」
   const series: Series[] = useMemo(() => {
     const list: Series[] = db.clients.slice(0, SERIES.length).map((c, i) => ({ key: `client:${c.id}`, name: c.name, color: SERIES[i] }))
     list.push({ key: 'other', name: 'その他', color: OTHER })
     return list
   }, [db.clients])
-  const keyOf = (k: string) => (series.some((s) => s.key === k) ? k : 'other')
 
-  // 月 × 請求先 の売上（月末集計案件の請求額も含む）
-  const data = useMemo(
-    () =>
-      months.map((m) => {
-        const row: Record<string, number> = {}
-        for (const r of monthSummary(db, m).byClient) row[keyOf(r.key)] = (row[keyOf(r.key)] ?? 0) + r.bill
-        return row
-      }),
+  // 月 × 請求先 の売上（月末集計案件の請求額も含む）。まだ来ていない月は null（線を引かない）
+  const data = useMemo(() => {
+    const known = new Set(series.map((s) => s.key))
+    return months.map((m) => {
+      if (m > curMonth) return null
+      const row: Record<string, number> = {}
+      for (const r of monthSummary(db, m).byClient) {
+        const k = known.has(r.key) ? r.key : 'other'
+        row[k] = (row[k] ?? 0) + r.bill
+      }
+      return row
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db, fy, series],
-  )
-  const used = series.filter((s) => data.some((row) => (row[s.key] ?? 0) > 0))
-  const shown = used.filter((s) => !hidden.has(s.key))
-  const totals = data.map((row) => shown.reduce((t, s) => t + (row[s.key] ?? 0), 0))
-  const yearTotal = data.reduce((t, row) => t + used.reduce((u, s) => u + (row[s.key] ?? 0), 0), 0)
-  const activeMonths = data.filter((row) => used.some((s) => (row[s.key] ?? 0) > 0)).length
-  const byClientYear = used.map((s) => ({ ...s, total: data.reduce((t, row) => t + (row[s.key] ?? 0), 0) })).sort((a, b) => b.total - a.total)
-  const curMonth = today().slice(0, 7)
+  }, [db, fy, series, curMonth])
+  const val = (i: number, key: string) => {
+    const row = data[i]
+    if (!row) return null
+    if (key === 'total') return series.reduce((t, s) => t + (row[s.key] ?? 0), 0)
+    return row[key] ?? 0
+  }
+
+  const used = series.filter((s) => data.some((row) => (row?.[s.key] ?? 0) > 0))
+  const totalSeries: Series = { key: 'total', name: '全体の合計', color: TOTAL } // 選んでいない請求先も含めた合計
+  const selectable = used.length ? [...used, totalSeries] : []
+  const shown = selectable.filter((s) => !hidden.has(s.key))
+  const yearTotal = data.reduce((t, row) => t + (row ? used.reduce((u, s) => u + (row[s.key] ?? 0), 0) : 0), 0)
+  const activeMonths = data.filter((row) => row && used.some((s) => (row[s.key] ?? 0) > 0)).length
+  const byClientYear = used.map((s) => ({ ...s, total: data.reduce((t, row) => t + (row?.[s.key] ?? 0), 0) })).sort((a, b) => b.total - a.total)
+  const lastIdx = data.reduce((li, row, i) => (row ? i : li), -1) // 最後にデータのある月
 
   // ---- 図の寸法 ----
-  const H = 340
-  const pad = { l: 56, r: 12, t: 26, b: 30 }
+  const H = 360
+  const endLabels = shown.length <= 4 // 4本以下なら線の右端に名前を出す
+  const pad = { l: 56, r: endLabels ? 92 : 16, t: 18, b: 30 }
   const plotW = Math.max(200, width - pad.l - pad.r)
   const plotH = H - pad.t - pad.b
-  const step = niceStep(Math.max(1, ...totals))
-  const yMax = Math.max(step, Math.ceil(Math.max(1, ...totals) / step) * step)
-  const y = (v: number) => pad.t + plotH - (v / yMax) * plotH
+  const maxV = Math.max(1, ...shown.flatMap((s) => months.map((_, i) => val(i, s.key) ?? 0)))
+  const step = niceStep(maxV)
+  const yMax = Math.max(step, Math.ceil(maxV / step) * step)
   const band = plotW / 12
-  const barW = Math.min(44, band * 0.62)
+  const x = (i: number) => pad.l + band * i + band / 2
+  const y = (v: number) => pad.t + plotH - (v / yMax) * plotH
   const ticks = Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => i * step)
 
-  const hov = hover ? { s: series.find((x) => x.key === hover.s)!, v: data[hover.m][hover.s] ?? 0, total: totals[hover.m], month: months[hover.m] } : null
+  // 線の右端の名前：重ならないよう上下に最低14pxずらす
+  const labels = endLabels && lastIdx >= 0
+    ? shown
+        .map((s) => ({ s, y: y(val(lastIdx, s.key) ?? 0) }))
+        .sort((a, b) => a.y - b.y)
+        .reduce<{ s: Series; y: number }[]>((acc, l) => [...acc, { ...l, y: acc.length ? Math.max(l.y, acc[acc.length - 1].y + 14) : l.y }], [])
+    : []
+
+  const toggle = (k: string) => {
+    const n = new Set(hidden)
+    if (n.has(k)) n.delete(k)
+    else n.add(k)
+    setHidden(n)
+  }
+  const tipRows = hoverM !== null ? shown.map((s) => ({ s, v: val(hoverM, s.key) })).filter((r) => r.v !== null).sort((a, b) => (b.v ?? 0) - (a.v ?? 0)) : []
 
   return (
     <div className="page wide">
@@ -112,71 +159,77 @@ export default function Charts({ store }: { store: Store }) {
           <p className="muted">この年度の売上はまだありません。管理表で請求額を入力すると、ここに表示されます。</p>
         ) : (
           <>
-            <div className="chart-legend" role="group" aria-label="請求先（押すと表示・非表示を切り替え）">
-              {used.map((s) => (
-                <button key={s.key} className={`legend-item ${hidden.has(s.key) ? 'off' : ''}`} onClick={() => {
-                  const n = new Set(hidden)
-                  if (n.has(s.key)) n.delete(s.key)
-                  else n.add(s.key)
-                  setHidden(n)
-                }} aria-pressed={!hidden.has(s.key)}>
-                  <i style={{ background: s.color }} />{s.name}
-                </button>
+            <div className="chart-picker" role="group" aria-label="表示する請求先">
+              <span className="small muted">表示する請求先：</span>
+              {selectable.map((s) => (
+                <label key={s.key} className={`pick ${hidden.has(s.key) ? 'off' : ''}`}>
+                  <input type="checkbox" checked={!hidden.has(s.key)} onChange={() => toggle(s.key)} />
+                  <i className={s.key === 'total' ? 'total' : ''} style={{ background: s.key === 'total' ? undefined : s.color, borderColor: s.color }} />
+                  {s.name}
+                </label>
               ))}
-              <span className="small muted">（押すと表示・非表示を切り替え）</span>
+              <span className="pick-actions">
+                <button className="link small" onClick={() => setHidden(new Set(['total']))}>すべての請求先</button>
+                <button className="link small" onClick={() => setHidden(new Set(selectable.map((s) => s.key)))}>すべて外す</button>
+              </span>
             </div>
-            <div className="chart-wrap" ref={wrap} onMouseLeave={() => setHover(null)}>
-              <svg width={width} height={H} role="img" aria-label={`${fy}年度の月別・請求先別売上の積み上げ棒グラフ`}>
-                {ticks.map((t) => (
-                  <g key={t}>
-                    <line x1={pad.l} x2={pad.l + plotW} y1={y(t)} y2={y(t)} className={t === 0 ? 'axis' : 'grid'} />
-                    <text x={pad.l - 8} y={y(t)} className="tick" textAnchor="end" dominantBaseline="middle">{man(t)}</text>
-                  </g>
-                ))}
-                {months.map((m, i) => {
-                  const cx = pad.l + band * i + band / 2
-                  let acc = 0
-                  const segs = shown.map((s) => ({ s, v: data[i][s.key] ?? 0 })).filter((x) => x.v > 0)
-                  return (
-                    <g key={m}>
-                      {m === curMonth && <rect x={pad.l + band * i} y={pad.t} width={band} height={plotH} className="cur-band" />}
-                      {segs.map(({ s, v }, k) => {
-                        const y0 = y(acc)
-                        acc += v
-                        const y1 = y(acc)
-                        const top = k === segs.length - 1
-                        const h = Math.max(0, y0 - y1 - (k > 0 ? 2 : 0)) // 2px のすき間で区切る
-                        const r = top ? Math.min(4, h / 2, barW / 2) : 0
-                        const x0 = cx - barW / 2
-                        const yTop = y1
-                        // 一番上の段だけ角を丸める（データの端）
-                        const d = `M${x0},${yTop + h} V${yTop + r} Q${x0},${yTop} ${x0 + r},${yTop} H${x0 + barW - r} Q${x0 + barW},${yTop} ${x0 + barW},${yTop + r} V${yTop + h} Z`
-                        const isHov = hover?.m === i && hover.s === s.key
-                        return (
-                          <path
-                            key={s.key}
-                            d={d}
-                            fill={s.color}
-                            opacity={hover && !isHov ? 0.55 : 1}
-                            onMouseEnter={(e) => setHover({ m: i, s: s.key, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY })}
-                            onMouseMove={(e) => setHover({ m: i, s: s.key, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY })}
-                          />
-                        )
-                      })}
-                      {totals[i] > 0 && <text x={cx} y={y(totals[i]) - 6} className="bar-total" textAnchor="middle">{man(totals[i])}</text>}
-                      <text x={cx} y={pad.t + plotH + 18} className={`tick ${m === curMonth ? 'cur' : ''}`} textAnchor="middle">{mLabel(m)}</text>
+
+            {shown.length === 0 ? (
+              <p className="muted chart-empty">表示する請求先が選ばれていません。上の一覧でチェックを入れてください。</p>
+            ) : (
+              <div className="chart-wrap" ref={wrap} onMouseLeave={() => setHoverM(null)}>
+                <svg width={width} height={H} role="img" aria-label={`${fy}年度の月別・請求先別売上の折れ線グラフ`}>
+                  {ticks.map((t) => (
+                    <g key={t}>
+                      <line x1={pad.l} x2={pad.l + plotW} y1={y(t)} y2={y(t)} className={t === 0 ? 'axis' : 'grid'} />
+                      <text x={pad.l - 8} y={y(t)} className="tick" textAnchor="end" dominantBaseline="middle">{man(t)}</text>
                     </g>
-                  )
-                })}
-              </svg>
-              {hov && hover && (
-                <div className="chart-tip" style={{ left: Math.min(hover.x + 14, width - 190), top: Math.max(0, hover.y - 64) }}>
-                  <div className="tip-head">{+hov.month.slice(0, 4)}年{mLabel(hov.month)}</div>
-                  <div className="tip-row"><i style={{ background: hov.s.color }} />{hov.s.name}<b>{yen(hov.v)}</b></div>
-                  <div className="tip-row muted">月の合計<b>{yen(hov.total)}</b></div>
-                </div>
-              )}
-            </div>
+                  ))}
+                  {months.map((m, i) => (
+                    <text key={m} x={x(i)} y={pad.t + plotH + 18} className={`tick ${m === curMonth ? 'cur' : ''}`} textAnchor="middle">{mLabel(m)}</text>
+                  ))}
+                  {hoverM !== null && <line x1={x(hoverM)} x2={x(hoverM)} y1={pad.t} y2={pad.t + plotH} className="crosshair" />}
+
+                  {shown.map((s) => {
+                    const pts = months.map((_, i) => ({ i, v: val(i, s.key) })).filter((p): p is { i: number; v: number } => p.v !== null)
+                    const d = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i)},${y(p.v)}`).join(' ')
+                    return (
+                      <g key={s.key}>
+                        <path d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.key === 'total' ? '5 4' : undefined} />
+                        {pts.map((p) => (
+                          <circle key={p.i} cx={x(p.i)} cy={y(p.v)} r={hoverM === p.i ? 5 : 4} fill={s.color} className="dot-mark" />
+                        ))}
+                      </g>
+                    )
+                  })}
+                  {labels.map((l) => (
+                    <text key={l.s.key} x={x(lastIdx) + 10} y={l.y} className="end-label" dominantBaseline="middle">{l.s.name}</text>
+                  ))}
+                  {/* マウスの当たり判定（月ごとの縦の帯） */}
+                  {months.map((m, i) => (
+                    <rect key={m} x={pad.l + band * i} y={pad.t} width={band} height={plotH} fill="transparent" onMouseEnter={() => setHoverM(i)} onMouseMove={() => setHoverM(i)} />
+                  ))}
+                </svg>
+                {hoverM !== null && tipRows.length > 0 && (
+                  <div className="chart-tip" style={{ left: x(hoverM) + 14 > width - 210 ? x(hoverM) - 214 : x(hoverM) + 14, top: pad.t }}>
+                    <div className="tip-head">{+months[hoverM].slice(0, 4)}年{mLabel(months[hoverM])}</div>
+                    {tipRows.map(({ s, v }) => (
+                      <div key={s.key} className="tip-row">
+                        <i className={s.key === 'total' ? 'total' : ''} style={{ background: s.key === 'total' ? undefined : s.color, borderColor: s.color }} />
+                        {s.name}
+                        <b>{yen(v ?? 0)}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {hoverM !== null && tipRows.length === 0 && (
+                  <div className="chart-tip" style={{ left: Math.min(x(hoverM) + 14, width - 210), top: pad.t }}>
+                    <div className="tip-head">{+months[hoverM].slice(0, 4)}年{mLabel(months[hoverM])}</div>
+                    <div className="muted">まだこの月になっていません</div>
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -194,9 +247,9 @@ export default function Charts({ store }: { store: Store }) {
             </thead>
             <tbody>
               {byClientYear.map((s) => (
-                <tr key={s.key}>
+                <tr key={s.key} className={hidden.has(s.key) ? 'row-off' : ''}>
                   <td className="nowrap"><i className="dot" style={{ background: s.color }} />{s.name}</td>
-                  {data.map((row, i) => <td key={months[i]} className={`right ${months[i] === curMonth ? 'cur' : ''}`}>{row[s.key] ? man(row[s.key]) : '—'}</td>)}
+                  {data.map((row, i) => <td key={months[i]} className={`right ${months[i] === curMonth ? 'cur' : ''}`}>{row?.[s.key] ? man(row[s.key]) : '—'}</td>)}
                   <td className="right"><b>{yen(s.total)}</b></td>
                 </tr>
               ))}
@@ -205,14 +258,14 @@ export default function Charts({ store }: { store: Store }) {
               <tr>
                 <th>合計</th>
                 {data.map((row, i) => {
-                  const t = used.reduce((u, s) => u + (row[s.key] ?? 0), 0)
+                  const t = row ? used.reduce((u, s) => u + (row[s.key] ?? 0), 0) : 0
                   return <th key={months[i]} className={`right ${months[i] === curMonth ? 'cur' : ''}`}>{t ? man(t) : '—'}</th>
                 })}
                 <th className="right">{yen(yearTotal)}</th>
               </tr>
             </tfoot>
           </table>
-          <p className="small muted">金額は「万」＝1万円単位（例：25.6万＝256,000円）。年度合計は円で表示しています。色は請求先の登録順で決まり、9社目以降は「その他」にまとめます。</p>
+          <p className="small muted">金額は「万」＝1万円単位（例：25.6万＝256,000円）。年度合計は円で表示しています。グラフで外している請求先は薄く表示しています。色は請求先の登録順で決まり、9社目以降は「その他」にまとめます。</p>
         </div>
       )}
     </div>
