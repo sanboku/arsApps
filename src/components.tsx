@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, covers, emptyJob, fmtMD, jobEnd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
+import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, covers, emptyJob, jobEnd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -116,6 +116,8 @@ export function ColorPicker({ value, fallback, onChange }: { value?: string; fal
 }
 
 type Scope = 'one' | 'future'
+/** 月/日（曜日なし。狭い欄の見出し用） */
+const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`
 const SHARED_KEYS = ['clientId', 'pickups', 'dropoffs', 'pickupTime', 'dropoffTime', 'note', 'color', 'distance', 'billPerCase'] as const
 const pickShared = (j: Job) => Object.fromEntries(SHARED_KEYS.map((k) => [k, j[k]])) as Pick<Job, (typeof SHARED_KEYS)[number]>
 const SERIES_LABEL: Record<SeriesType, string> = { fixed: '固定業務', regular: '定期案件' }
@@ -322,10 +324,10 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
       {header && <div className="job-form-header">{header}</div>}
       <div className="form col">
         <div className={isNew ? 'grid-date-row' : 'grid-date-row edit'}>
-          <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : (job.days ?? 1) > 1 ? '（初日）' : ''}</span>
+          <label className="field"><span>日付{isNew && seriesType ? '（開始日）' : (job.days ?? 1) > 1 ? `（〜${md(jobEnd(job))}まで）` : ''}</span>
             <input type="date" value={job.date} onChange={(e) => set('date', e.target.value)} />
           </label>
-          <label className="field" title="1日で終わらない案件は日数を入れると、予定表で日をまたいで表示されます"><span>日数{(job.days ?? 1) > 1 ? `（〜${fmtMD(jobEnd(job))}）` : ''}</span>
+          <label className="field" title="1日で終わらない案件は日数を入れると、予定表で日をまたいで表示されます"><span>日数</span>
             <NumInput value={job.days ?? 1} onChange={(e) => {
               const n = Math.min(31, Math.max(1, Math.round(+e.target.value) || 1)) // 1〜31日
               set('days', n > 1 ? n : undefined)

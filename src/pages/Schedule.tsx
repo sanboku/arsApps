@@ -4,6 +4,14 @@ import { LEAVE_LABEL, addDays, byTime, covers, jobDateText, jobEnd, fmtMD, hasOw
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { JobForm, MemoForm, Modal } from '../components'
 import { useCrumb } from '../crumb'
+import { ICONS } from '../icons'
+
+/** 月末集計案件の印（左メニューの「月末集計案件管理」と同じ形。白い地に紺の線なので、どのカードの色でも見える） */
+const MonthlyMark = () => (
+  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {ICONS.monthly}
+  </svg>
+)
 
 type Row =
   | { kind: 'none'; key: string; label: string }
@@ -259,7 +267,7 @@ export default function Schedule({ store }: { store: Store }) {
         {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && '🚚'}{gNo}/{group.length}</span>}
         {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務">📌</span> : <span className="job-icon" title="定期案件">🔁</span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
-        {j.monthlyId && <span className="job-icon" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}>🧮</span>}
+        {j.monthlyId && <span className="badge icon-badge" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}><MonthlyMark /></span>}
         {span && (j.days ?? 1) > 1 && <span className="badge" title={`${jobDateText(j)}（${j.days}日間）`}>{j.days}日</span>}
         <span className="job-text">{text}</span>
         {j.done && <span className="job-done" title="完了">✓</span>}
@@ -495,7 +503,7 @@ export default function Schedule({ store }: { store: Store }) {
 
       <div className="legend">
         {db.clients.map((c) => <span key={c.id}><i style={{ background: c.color }} />{c.name}</span>)}
-        <span className="muted">📌 固定業務　🔁 定期案件　🧮 月末集計案件　📝 メモ　3日 = 3日間の案件（日をまたいで表示）　🚚2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
+        <span className="muted">📌 固定業務　🔁 定期案件　<span className="badge icon-badge"><MonthlyMark /></span> 月末集計案件　📝 メモ　3日 = 3日間の案件（日をまたいで表示）　🚚2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
       </div>
 
       {form && form.tab && form.tab !== 'job' && (
