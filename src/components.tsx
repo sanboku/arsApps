@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
 import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, caseBill, emptyJob, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
 
@@ -47,6 +47,54 @@ function StopList({ label, values, placeholder, onChange }: { label: string; val
       ))}
       <button type="button" className="link" onClick={() => onChange([...list, ''])}>＋ {label}を追加</button>
     </div>
+  )
+}
+
+/** 全角数字・カンマ・単位などをふつうの数字の文字列に直す。入力途中（「-」だけ等）や数字でないときは null */
+export function normalizeNum(raw: string): string | null {
+  const t = raw
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[．。]/g, '.')
+    .replace(/[－ー−‐]/g, '-')
+    .replace(/[,，、\s¥￥円個件軒口台km]/g, '')
+  if (t === '') return ''
+  return /^-?\d*\.?\d+$|^-?\d+\.?$/.test(t) ? String(Number(t)) : null
+}
+
+/**
+ * 数字の入力欄（自由入力）。全角数字・カンマ・「円」「km」などが混ざっていても数字として読み取る。
+ * 入力中は打ったまま表示し、入力欄から離れると 3桁区切りで表示する。
+ * onChange には、ふつうの input と同じ形 { target: { value } } で数字の文字列（空欄は ''）を渡す。
+ */
+export function NumInput({ value, onChange, className, onFocus, onBlur, min: _min, max: _max, ...rest }: {
+  value: number | string | undefined | null
+  onChange?: (e: { target: { value: string } }) => void
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const empty = value === '' || value === undefined || value === null
+  const shown = draft ?? (empty ? '' : Number(value).toLocaleString())
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      className={`num-input ${className ?? ''}`}
+      value={shown}
+      onFocus={(e) => {
+        setDraft(empty ? '' : String(value))
+        onFocus?.(e)
+      }}
+      onBlur={(e) => {
+        setDraft(null)
+        onBlur?.(e)
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const v = normalizeNum(e.target.value)
+        if (v !== null) onChange?.({ target: { value: v } })
+      }}
+    />
   )
 }
 
@@ -282,7 +330,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           </label>
           {isNew && (
             <label className="field" title="台数分のカードを作ります。2台目以降は「担当者未定」に入るので、予定表でドラッグして割り当ててください。"><span>台数</span>
-              <input type="number" min={1} max={20} value={vehicles} onChange={(e) => setVehicles(Math.min(20, Math.max(1, +e.target.value)))} />
+              <NumInput min={1} max={20} value={vehicles} onChange={(e) => setVehicles(Math.min(20, Math.max(1, +e.target.value)))} />
             </label>
           )}
         </div>
@@ -319,10 +367,10 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
             </select>
           </label>
           <label className="field"><span>距離(km)</span>
-            <input type="number" min={0} value={job.distance ?? ''} placeholder="後から入力可" onChange={(e) => set('distance', e.target.value === '' ? undefined : +e.target.value)} />
+            <NumInput min={0} value={job.distance ?? ''} placeholder="後から入力可" onChange={(e) => set('distance', e.target.value === '' ? undefined : +e.target.value)} />
           </label>
           <label className="field"><span>立替金(円・税込)</span>
-            <input type="number" min={0} disabled={!!job.monthlyId} value={job.advance ?? ''} placeholder={job.monthlyId ? '月末に調整額で' : '高速代など'} onChange={(e) => set('advance', e.target.value === '' ? undefined : +e.target.value)} />
+            <NumInput min={0} disabled={!!job.monthlyId} value={job.advance ?? ''} placeholder={job.monthlyId ? '月末に調整額で' : '高速代など'} onChange={(e) => set('advance', e.target.value === '' ? undefined : +e.target.value)} />
           </label>
         </div>
         {job.monthlyId ? (
@@ -338,7 +386,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
         {job.piece ? (
           <div className="amount-row cols-4">
             <label className="field"><span>数量</span>
-              <input type="number" min={0} value={job.piece.qty || ''} placeholder="後から入力可" onChange={(e) => setPiece({ qty: +e.target.value })} />
+              <NumInput min={0} value={job.piece.qty || ''} placeholder="後から入力可" onChange={(e) => setPiece({ qty: +e.target.value })} />
             </label>
             <label className="field"><span>単位</span>
               <select value={job.piece.unit} onChange={(e) => setPiece({ unit: e.target.value })}>
@@ -346,19 +394,19 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
               </select>
             </label>
             <label className="field"><span>請求単価</span>
-              <input type="number" min={0} value={job.piece.billUnit} onChange={(e) => setPiece({ billUnit: +e.target.value })} />
+              <NumInput min={0} value={job.piece.billUnit} onChange={(e) => setPiece({ billUnit: +e.target.value })} />
             </label>
             <label className="field"><span>支払単価</span>
-              <input type="number" min={0} value={job.piece.payUnit} onChange={(e) => setPiece({ payUnit: +e.target.value })} />
+              <NumInput min={0} value={job.piece.payUnit} onChange={(e) => setPiece({ payUnit: +e.target.value })} />
             </label>
           </div>
         ) : (
           <div className="grid3">
             <label className="field"><span>請求額(円){job.billPerCase && multi ? ' ※案件全体' : multi ? ' ※1台あたり' : ''}</span>
-              <input type="number" min={0} value={job.billAmount} onChange={(e) => set('billAmount', +e.target.value)} />
+              <NumInput min={0} value={job.billAmount} onChange={(e) => set('billAmount', +e.target.value)} />
             </label>
             <label className="field"><span>支払額(円){multi ? ' ※1台あたり' : ''}</span>
-              <input type="number" min={0} value={job.payAmount} onChange={(e) => set('payAmount', +e.target.value)} />
+              <NumInput min={0} value={job.payAmount} onChange={(e) => set('payAmount', +e.target.value)} />
             </label>
             {multi && (
               <div className="field">

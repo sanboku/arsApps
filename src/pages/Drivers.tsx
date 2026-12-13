@@ -16,7 +16,6 @@ export default function Drivers({ store }: { store: Store }) {
   return (
     <div className="page">
       <div className="toolbar">
-        <h2>ドライバー管理</h2>
         <input placeholder="検索（氏名・かな・電話）" value={q} onChange={(e) => setQ(e.target.value)} />
         <button onClick={() => setEdit({ id: uid(), fullName: '', kana: '', phone: '', displayName: '', kind: 'individual', showOnCalendar: true })}>＋ ドライバー登録</button>
       </div>

@@ -1,13 +1,14 @@
 import type { Store } from '../store'
+import { Icon } from '../icons'
 import { addDays, daysUntil, fmtMD, routeText, today, weekStart } from '../store'
 
 const TILES = [
-  { href: '#schedule', icon: '📅', title: '案件予定表', desc: 'ドライバー×日付で案件を管理' },
-  { href: '#drivers', icon: '👤', title: 'ドライバー管理', desc: '登録・連絡先・表示設定' },
-  { href: '#clients', icon: '🏢', title: '請求先管理', desc: '請求先とカード色の設定' },
-  { href: '#billing', icon: '💴', title: '請求・支払管理', desc: '管理表・締め・単価' },
-  { href: '#docs', icon: '🧾', title: '帳票', desc: '請求書・支払明細書・PDF' },
-  { href: '#vehicles', icon: '🚚', title: '車両管理', desc: '車検・修理・貸出' },
+  { key: 'schedule', title: '案件予定表', desc: 'ドライバー×日付で案件を管理' },
+  { key: 'billing', title: '請求・支払', desc: '管理表・締め・単価' },
+  { key: 'docs', title: '帳票', desc: '請求書・支払明細書・PDF' },
+  { key: 'drivers', title: 'ドライバー', desc: '登録・連絡先・表示順' },
+  { key: 'clients', title: '請求先', desc: '略称・正式名称・カードの色' },
+  { key: 'vehicles', title: '車両管理', desc: '車検・修理・貸出' },
 ]
 
 export default function Home({ store }: { store: Store }) {
@@ -23,7 +24,6 @@ export default function Home({ store }: { store: Store }) {
 
   return (
     <div className="page">
-      <h2>トップ</h2>
       <div className="stats">
         <div className="stat"><span>本日の案件</span><b>{todayJobs.length}件</b></div>
         <div className={`stat ${unassigned.length ? 'warn' : ''}`}><span>今週の担当未定</span><b>{unassigned.length}件</b></div>
@@ -32,8 +32,8 @@ export default function Home({ store }: { store: Store }) {
 
       <div className="tiles">
         {TILES.map((x) => (
-          <a key={x.href} href={x.href} className="tile">
-            <span className="icon">{x.icon}</span>
+          <a key={x.key} href={`#${x.key}`} className="tile">
+            <span className="icon"><Icon name={x.key} /></span>
             <b>{x.title}</b>
             <span className="muted small">{x.desc}</span>
           </a>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
 import { entryPay, itemPayUnit, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
@@ -281,11 +282,11 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
                   <span className="print-only line-text-print">{l.text}</span>
                 </td>
                 <td>
-                  <input className="amt no-print" type="number" value={l.advance || ''} onChange={(e) => setLine(i, { advance: +e.target.value })} />
+                  <NumInput className="amt no-print" value={l.advance || ''} onChange={(e) => setLine(i, { advance: +e.target.value })} />
                   <span className="print-only amt">{l.advance ? l.advance.toLocaleString() : ''}</span>
                 </td>
                 <td>
-                  <input className="amt no-print" type="number" value={l.amount} onChange={(e) => setLine(i, { amount: +e.target.value })} />
+                  <NumInput className="amt no-print" value={l.amount} onChange={(e) => setLine(i, { amount: +e.target.value })} />
                   <span className="print-only amt">{l.amount.toLocaleString()}</span>
                 </td>
                 <td className="no-print"><button className="ghost small" title="この行を削除" onClick={() => set('lines', doc.lines.filter((_, j) => j !== i))}>×</button></td>

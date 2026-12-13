@@ -3,6 +3,7 @@ import type { Store } from '../store'
 import { LEAVE_LABEL, addDays, byTime, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { JobForm, MemoForm, Modal } from '../components'
+import { useCrumb } from '../crumb'
 
 type Row =
   | { kind: 'none'; key: string; label: string }
@@ -23,6 +24,7 @@ type Mode = 'week' | 'month'
 export default function Schedule({ store }: { store: Store }) {
   const { db, update } = store
   const [mode, setMode] = useState<Mode>('week')
+  useCrumb(mode === 'week' ? '週表示' : '月表示')
   const [cursor, setCursor] = useState(today) // 表示中の基準日
   const [form, setForm] = useState<FormState | null>(null)
   const [dayView, setDayView] = useState<string | null>(null)
@@ -258,7 +260,6 @@ export default function Schedule({ store }: { store: Store }) {
   return (
     <div className="page wide">
       <div className="toolbar">
-        <h2>案件予定表</h2>
         <div className="seg">
           <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>週</button>
           <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>月</button>

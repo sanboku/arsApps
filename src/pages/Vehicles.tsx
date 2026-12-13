@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { daysUntil, today, uid, yen } from '../store'
 import type { Vehicle } from '../types'
-import { Modal } from '../components'
+import { Modal, NumInput } from '../components'
 
 export default function Vehicles({ store }: { store: Store }) {
   const { db } = store
@@ -11,7 +11,6 @@ export default function Vehicles({ store }: { store: Store }) {
   return (
     <div className="page">
       <div className="toolbar">
-        <h2>車両管理</h2>
         <button onClick={() => setEdit({ id: uid(), plate: '', name: '', inspectionDate: today(), lentTo: '', lastUsed: '', repairs: [] })}>＋ 車両登録</button>
       </div>
       <div className="vehicle-grid">
@@ -62,7 +61,7 @@ function VehicleForm({ store, initial, onClose }: { store: Store; initial: Vehic
             <div className="row" key={i}>
               <input type="date" value={r.date} onChange={(e) => set('repairs', v.repairs.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} />
               <input placeholder="内容" value={r.description} onChange={(e) => set('repairs', v.repairs.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} />
-              <input className="num" type="number" placeholder="費用" value={r.cost} onChange={(e) => set('repairs', v.repairs.map((x, j) => (j === i ? { ...x, cost: +e.target.value } : x)))} />
+              <NumInput className="num" placeholder="費用" value={r.cost} onChange={(e) => set('repairs', v.repairs.map((x, j) => (j === i ? { ...x, cost: +e.target.value } : x)))} />
               <button type="button" className="ghost" onClick={() => set('repairs', v.repairs.filter((_, j) => j !== i))}>−</button>
             </div>
           ))}

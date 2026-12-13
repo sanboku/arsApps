@@ -13,7 +13,6 @@ export default function Clients({ store }: { store: Store }) {
 
   return (
     <div className="page">
-      <h2>請求先管理</h2>
       <p className="muted small">
         ここで設定した色が予定表の案件カードに自動で反映されます。画面には「略称」を表示し、請求書には「正式名称・敬称・住所」を印字します。
       </p>

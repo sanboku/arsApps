@@ -3,8 +3,9 @@ import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
 import { entryBill, entryPay, fmtMD, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
-import { JobForm, Modal } from '../components'
+import { JobForm, Modal, NumInput } from '../components'
 import { monthSummary, rateText, rowPay } from '../billing'
+import { useCrumb } from '../crumb'
 
 type Tab = 'ledger' | 'client' | 'payee' | 'monthly' | 'rates' | 'settings'
 const TABS: [Tab, string][] = [
@@ -20,6 +21,7 @@ export default function Billing({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [tab, setTab] = useState<Tab>('ledger')
+  useCrumb(TABS.find(([k]) => k === tab)![1])
   const [clientFilter, setClientFilter] = useState('')
   const [payeeFilter, setPayeeFilter] = useState('')
   const [doneFilter, setDoneFilter] = useState<'' | 'done' | 'open'>('')
@@ -99,7 +101,6 @@ export default function Billing({ store }: { store: Store }) {
   return (
     <div className="page wide billing">
       <div className="toolbar">
-        <h2>請求・支払管理</h2>
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {closed ? (
           <>
@@ -190,15 +191,15 @@ export default function Billing({ store }: { store: Store }) {
                         {j.piece && (
                           <div className="piece-cell small">
                             <span className="badge piece">個配</span>
-                            <input className="num short" type="number" min={0} disabled={closed} value={j.piece.qty || ''} placeholder="数量"
+                            <NumInput className="num short" min={0} disabled={closed} value={j.piece.qty || ''} placeholder="数量"
                               onChange={(e) => setJob(j.id, withPiece({ ...j, piece: { ...j.piece!, qty: +e.target.value } }))} />
                             {j.piece.unit}
                             <span className="muted"> 請求@{j.piece.billUnit.toLocaleString()}・支払@{j.piece.payUnit.toLocaleString()}</span>
                           </div>
                         )}
                       </td>
-                      <td className="right"><input className="num short" type="number" min={0} disabled={closed} value={j.distance ?? ''} onChange={(e) => setJob(j.id, { distance: e.target.value === '' ? undefined : +e.target.value })} /></td>
-                      <td className="right"><input className="num mid" type="number" min={0} disabled={closed} value={j.advance || ''} onChange={(e) => setJob(j.id, { advance: e.target.value === '' ? undefined : +e.target.value })} /></td>
+                      <td className="right"><NumInput className="num short" min={0} disabled={closed} value={j.distance ?? ''} onChange={(e) => setJob(j.id, { distance: e.target.value === '' ? undefined : +e.target.value })} /></td>
+                      <td className="right"><NumInput className="num mid" min={0} disabled={closed} value={j.advance || ''} onChange={(e) => setJob(j.id, { advance: e.target.value === '' ? undefined : +e.target.value })} /></td>
                       <td className="nowrap"><i className="dot" style={{ background: client(j)?.color }} />{client(j)?.name ?? <span className="danger">未設定</span>}</td>
                       <td className="right">
                         {j.billPerCase && j.groupId ? (
@@ -207,10 +208,10 @@ export default function Billing({ store }: { store: Store }) {
                             <><button className="link" onClick={() => setEditJob(j)}>{yen(j.billAmount)}</button><div className="small muted">定額・{groupSize(j)}台分</div></>
                           ) : <span className="small muted">定額（1台目に計上）</span>
                         ) : (
-                          <input className="num" type="number" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.billAmount} onChange={(e) => setJob(j.id, { billAmount: +e.target.value })} />
+                          <NumInput className="num" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.billAmount} onChange={(e) => setJob(j.id, { billAmount: +e.target.value })} />
                         )}
                       </td>
-                      <td className="right"><input className="num" type="number" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.payAmount} onChange={(e) => setJob(j.id, { payAmount: +e.target.value })} /></td>
+                      <td className="right"><NumInput className="num" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.payAmount} onChange={(e) => setJob(j.id, { payAmount: +e.target.value })} /></td>
                       <td className="right nowrap">{rateText(j.billAmount, j.payAmount)}</td>
                       <td><input className="note-input" disabled={closed} value={j.note} onChange={(e) => setJob(j.id, { note: e.target.value })} /></td>
                     </tr>
@@ -384,16 +385,16 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
           )}
         </div>
         <div className="grid3">
-          <label className="field"><span>{r.mode === 'piece' ? `請求単価(円／1${r.unit ?? '個'})` : '請求額(円)'}</span><input type="number" min={0} value={r.billAmount} onChange={(e) => set('billAmount', +e.target.value)} /></label>
-          <label className="field"><span>{r.mode === 'piece' ? '支払単価・標準(円)' : '支払額・標準(円)'}</span><input type="number" min={0} value={r.payDefault} onChange={(e) => set('payDefault', +e.target.value)} /></label>
-          <label className="field"><span>標準の距離(km)</span><input type="number" min={0} value={r.distance ?? ''} onChange={(e) => set('distance', e.target.value === '' ? undefined : +e.target.value)} /></label>
+          <label className="field"><span>{r.mode === 'piece' ? `請求単価(円／1${r.unit ?? '個'})` : '請求額(円)'}</span><NumInput min={0} value={r.billAmount} onChange={(e) => set('billAmount', +e.target.value)} /></label>
+          <label className="field"><span>{r.mode === 'piece' ? '支払単価・標準(円)' : '支払額・標準(円)'}</span><NumInput min={0} value={r.payDefault} onChange={(e) => set('payDefault', +e.target.value)} /></label>
+          <label className="field"><span>標準の距離(km)</span><NumInput min={0} value={r.distance ?? ''} onChange={(e) => set('distance', e.target.value === '' ? undefined : +e.target.value)} /></label>
         </div>
         <div className="boxed">
           <span className="small"><b>支払先ごとの{r.mode === 'piece' ? '支払単価' : '支払額'}</b>（ここにない支払先は「標準」の額。自社正社員は0円）</span>
           {Object.entries(r.payByPayee).map(([k, v]) => (
             <div className="row" key={k}>
               <span className="spacer">{payees.find((p) => p.key === k)?.short ?? k}</span>
-              <input className="num" type="number" min={0} value={v} onChange={(e) => set('payByPayee', { ...r.payByPayee, [k]: +e.target.value })} />
+              <NumInput className="num" min={0} value={v} onChange={(e) => set('payByPayee', { ...r.payByPayee, [k]: +e.target.value })} />
               <button type="button" className="ghost" onClick={() => { const { [k]: _omit, ...rest } = r.payByPayee; set('payByPayee', rest) }}>−</button>
             </div>
           ))}
@@ -441,7 +442,7 @@ function SettingsTab({ store }: { store: Store }) {
         <label className="field"><span>郵便番号</span><input value={s.zip} onChange={(e) => set('zip', e.target.value)} /></label>
         <label className="field"><span>住所</span><input value={s.address} onChange={(e) => set('address', e.target.value)} /></label>
         <label className="field"><span>登録番号（インボイス）</span><input value={s.invoiceNo} onChange={(e) => set('invoiceNo', e.target.value)} placeholder="T から始まる13桁" /></label>
-        <label className="field"><span>消費税率(%)</span><input type="number" min={0} value={s.taxRate} onChange={(e) => set('taxRate', +e.target.value)} /></label>
+        <label className="field"><span>消費税率(%)</span><NumInput min={0} value={s.taxRate} onChange={(e) => set('taxRate', +e.target.value)} /></label>
       </div>
       <label className="field"><span>振込先（請求書に印字）</span><input value={s.bank} onChange={(e) => set('bank', e.target.value)} /></label>
     </div>
@@ -541,13 +542,13 @@ function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
               <tr key={it.id}>
                 <td>{it.name}</td>
                 <td className="right nowrap">@{unitOf(it).toLocaleString()} / {it.unit}</td>
-                <td className="right"><input className="num" type="number" min={0} disabled={locked} value={e.qty[it.id] || ''} onChange={(ev) => setE({ ...e, qty: { ...e.qty, [it.id]: +ev.target.value } })} autoFocus={it === c.items[0]} /> {it.unit}</td>
+                <td className="right"><NumInput className="num" min={0} disabled={locked} value={e.qty[it.id] || ''} onChange={(ev) => setE({ ...e, qty: { ...e.qty, [it.id]: +ev.target.value } })} autoFocus={it === c.items[0]} /> {it.unit}</td>
                 <td className="right">{yen((e.qty[it.id] || 0) * unitOf(it))}</td>
               </tr>
             ))}
             <tr>
               <td colSpan={2}>調整額（＋−。待機料・不足分・値引きなど）</td>
-              <td className="right"><input className="num" type="number" disabled={locked} value={e.adjust || ''} onChange={(ev) => setE({ ...e, adjust: +ev.target.value })} /> 円</td>
+              <td className="right"><NumInput className="num" disabled={locked} value={e.adjust || ''} onChange={(ev) => setE({ ...e, adjust: +ev.target.value })} /> 円</td>
               <td className="right">{yen(e.adjust || 0)}</td>
             </tr>
           </tbody>
@@ -630,13 +631,13 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
                       {['個', '件', '軒', '口'].map((u) => <option key={u}>{u}</option>)}
                     </select>
                   </td>
-                  <td><input className="num" type="number" min={0} value={it.billUnit} onChange={(e) => setItem(it.id, { billUnit: +e.target.value })} /></td>
-                  <td><input className="num" type="number" min={0} value={it.payUnit} onChange={(e) => setItem(it.id, { payUnit: +e.target.value })} /></td>
+                  <td><NumInput className="num" min={0} value={it.billUnit} onChange={(e) => setItem(it.id, { billUnit: +e.target.value })} /></td>
+                  <td><NumInput className="num" min={0} value={it.payUnit} onChange={(e) => setItem(it.id, { payUnit: +e.target.value })} /></td>
                   <td>
                     {Object.entries(it.payByPayee).map(([k, v]) => (
                       <div className="row" key={k}>
                         <span className="small spacer">{payees.find((p) => p.key === k) ? payeeLabel(payees.find((p) => p.key === k)!) : k}</span>
-                        <input className="num" type="number" min={0} value={v} onChange={(e) => setItem(it.id, { payByPayee: { ...it.payByPayee, [k]: +e.target.value } })} />
+                        <NumInput className="num" min={0} value={v} onChange={(e) => setItem(it.id, { payByPayee: { ...it.payByPayee, [k]: +e.target.value } })} />
                         <button type="button" className="ghost small" onClick={() => { const { [k]: _omit, ...rest } = it.payByPayee; setItem(it.id, { payByPayee: rest }) }}>−</button>
                       </div>
                     ))}

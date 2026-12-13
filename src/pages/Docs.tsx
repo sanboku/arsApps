@@ -17,7 +17,6 @@ export default function Docs({ store }: { store: Store }) {
   return (
     <div className="page wide billing">
       <div className="toolbar">
-        <h2>帳票（請求書・支払明細書）</h2>
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {closed ? <span className="badge-closed">🔒 締め済み</span> : <span className="small muted">締め前</span>}
         <span className="small muted">作成 {docs.length}件・送付済み {sent}件</span>
