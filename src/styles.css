@@ -360,6 +360,32 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .sales-table .cur { background: #f6f9ff; }
 .sales-table .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; min-width: 70px; }
 .sales-table .bar span { display: block; height: 100%; border-radius: 2px; background: var(--primary); }
+/* グラフ */
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 8px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; color: var(--text); padding: 2px 0; font-size: 13px; font-weight: 400; }
+.legend-item i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend-item.off { color: var(--muted); text-decoration: line-through; }
+.legend-item.off i { opacity: .25; }
+.chart-wrap { position: relative; width: 100%; }
+.chart-wrap svg { display: block; }
+.chart-wrap .grid { stroke: #e9ecf4; stroke-width: 1; }
+.chart-wrap .axis { stroke: #c4cada; stroke-width: 1; }
+.chart-wrap .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-wrap .tick.cur { fill: var(--primary); font-weight: 700; }
+.chart-wrap .bar-total { fill: var(--text); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-wrap .cur-band { fill: #f3f6fd; }
+.chart-wrap path { transition: opacity .12s; }
+.chart-tip {
+  position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 8px 10px; min-width: 170px; font-size: 12px; box-shadow: 0 4px 14px #1a1d3a1f; z-index: 5;
+}
+.chart-tip .tip-head { font-weight: 700; margin-bottom: 4px; }
+.chart-tip .tip-row { display: flex; align-items: center; gap: 6px; }
+.chart-tip .tip-row b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.chart-tip .tip-row i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.chart-table td, .chart-table th { font-size: 12.5px; padding: 6px 8px; }
+.seg button:disabled { opacity: 1; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .chart-wrap path { transition: none; } }
 .client-table input { min-width: 120px; width: 100%; }
 .client-table input.zip { min-width: 90px; width: 90px; }
 .client-table input[type='color'] { min-width: 0; width: 36px; }

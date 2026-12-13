@@ -51,6 +51,14 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 19v-4M18.5 19v-7M21 19H13" />
     </>
   ),
+  charts: (
+    <>
+      <path d="M4 20h16" />
+      <rect x="6" y="11" width="3" height="9" rx="1" />
+      <rect x="11" y="6" width="3" height="14" rx="1" />
+      <rect x="16" y="13.5" width="3" height="6.5" rx="1" />
+    </>
+  ),
   drivers: (
     <>
       <circle cx="12" cy="8" r="3.5" />

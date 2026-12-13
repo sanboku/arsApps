@@ -104,6 +104,10 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await p.waitForSelector('.sales-table')
   await shot(p, 'employee-sales.png')
 
+  await p.goto(`${URL}/#charts`)
+  await p.waitForSelector('.chart-wrap svg')
+  await shot(p, 'charts.png')
+
   await p.goto(`${URL}/#vehicles`)
   await p.waitForTimeout(300)
   await shot(p, 'vehicles.png')

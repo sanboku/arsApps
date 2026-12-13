@@ -10,6 +10,7 @@ import Clients from './pages/Clients'
 import Ledger, { MonthlyPage, RatesPage, SettingsPage } from './pages/Billing'
 import Docs from './pages/Docs'
 import EmployeeSalesPage from './pages/EmployeeSales'
+import Charts from './pages/Charts'
 import Vehicles from './pages/Vehicles'
 
 const PAGES = {
@@ -20,6 +21,7 @@ const PAGES = {
   rates: { label: 'チャーター単価管理', C: RatesPage },
   docs: { label: '帳票作成', C: Docs },
   employee: { label: '社員売上', C: EmployeeSalesPage },
+  charts: { label: 'グラフ', C: Charts },
   drivers: { label: 'ドライバー', C: Drivers },
   clients: { label: '請求先', C: Clients },
   vehicles: { label: '車両管理', C: Vehicles },
@@ -30,7 +32,7 @@ export type PageKey = keyof typeof PAGES
 /** 左メニューのまとまり。パンくずリストの2段目にも使う */
 const GROUPS: { label: string; pages: PageKey[] }[] = [
   { label: '日々の業務', pages: ['schedule'] },
-  { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs', 'employee'] },
+  { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs', 'employee', 'charts'] },
   { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles', 'settings'] },
 ]
 const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))
