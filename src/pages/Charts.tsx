@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Store } from '../store'
 import { today, yen } from '../store'
 import { monthSummary } from '../billing'
@@ -55,15 +55,20 @@ export default function Charts({ store }: { store: Store }) {
       /* noop */
     }
   }
-  const wrap = useRef<HTMLDivElement>(null)
+  // グラフの幅に合わせて描く。グラフの枠は「すべて外す」で消えて、また表示すると作り直されるので、
+  // 枠ができるたびに幅の見張りを付け直す（消えた枠の幅 0 は使わない）
   const [width, setWidth] = useState(900)
-  useEffect(() => {
-    const el = wrap.current
+  const observer = useRef<ResizeObserver | null>(null)
+  const wrap = useCallback((el: HTMLDivElement | null) => {
+    observer.current?.disconnect()
+    observer.current = null
     if (!el) return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
-    ro.observe(el)
-    setWidth(el.clientWidth)
-    return () => ro.disconnect()
+    const measure = () => {
+      if (el.clientWidth > 0) setWidth(el.clientWidth)
+    }
+    observer.current = new ResizeObserver(measure)
+    observer.current.observe(el)
+    measure()
   }, [])
 
   const months = fyMonths(fy)
