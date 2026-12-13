@@ -246,7 +246,10 @@ tr.clickable { cursor: pointer; }
 .modal.wide { max-width: 1040px; padding: 12px 20px; }
 .job-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; align-content: start; }
 .job-form > .note-field, .job-form > .actions, .job-form > .job-form-header { grid-column: 1 / -1; }
+.job-form-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .reg-tabs { align-self: start; justify-self: start; }
+.pick-template { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 700; }
+.pick-template select { min-width: 280px; border-color: var(--primary); background: var(--primary-soft); color: var(--text); font-weight: 400; }
 .job-form .rate-row { grid-template-columns: 2fr 1fr 1fr; }
 .grid-date-row { display: grid; grid-template-columns: 1.45fr 1.45fr 1.4fr 0.7fr; gap: 8px; }
 .grid-date-row.edit { grid-template-columns: 1.4fr 1.4fr 2fr; }

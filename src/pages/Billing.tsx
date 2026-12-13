@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
 import { entryBill, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
-import { JobForm, Modal, NumInput } from '../components'
+import { JobForm, Modal, NumInput, StopList } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
 /** 管理表（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
@@ -230,7 +230,7 @@ export default function Ledger({ store }: { store: Store }) {
   )
 }
 
-/** チャーター単価：シーズン案件などの請求額と、支払先ごとの支払額 */
+/** 定番案件：シーズン案件などの請求額と、支払先ごとの支払額 */
 function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
   const { db } = store
   const [edit, setEdit] = useState<Rate | null>(null)
@@ -241,16 +241,21 @@ function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
   return (
     <div className="card">
       <div className="row">
-        <p className="small muted spacer">案件登録で単価を選ぶと、請求額・支払額（担当者の支払先に応じた額）・距離が自動で入ります。</p>
-        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '' })}>＋ チャーター単価を追加</button>
+        <p className="small muted spacer">
+          よく出る案件を、内容（積み地・降ろし地・請求先・時間）と金額（請求額・支払先ごとの支払額）をセットで登録しておく場所です。
+          案件登録の「定番案件から選ぶ」で選ぶと、まとめて入ります。支払額は担当者の支払先に応じた額になります。
+        </p>
+        <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '', pickups: [''], dropoffs: [''], pickupTime: '', dropoffTime: '' })}>＋ 定番案件を追加</button>
       </div>
       <div className="scroll-x">
         <table>
-          <thead><tr><th>名称</th><th>種類</th><th>請求先</th><th>適用期間</th><th className="right">請求額・単価</th><th className="right">支払額・単価（標準）</th><th>支払先ごとの支払額</th><th className="right">距離</th><th className="right">使用</th></tr></thead>
+          <thead><tr><th>名称</th><th>内容（積み地 〜 降ろし地）</th><th>時間</th><th>種類</th><th>請求先</th><th>適用期間</th><th className="right">請求額・単価</th><th className="right">支払額・単価（標準）</th><th>支払先ごとの支払額</th><th className="right">距離</th><th className="right">使用</th></tr></thead>
           <tbody>
             {db.rates.map((r) => (
               <tr key={r.id} className="clickable" onClick={() => setEdit(r)}>
                 <td><b>{r.name}</b>{r.note && <div className="small muted">{r.note}</div>}</td>
+                <td className="small">{r.pickups?.some(Boolean) ? routeText({ pickups: r.pickups, dropoffs: r.dropoffs ?? [] } as Job) : <span className="muted">—</span>}</td>
+                <td className="small nowrap">{[r.pickupTime, r.dropoffTime].filter(Boolean).join('〜') || <span className="muted">—</span>}</td>
                 <td className="nowrap">{r.mode === 'piece' ? `個配（1${r.unit ?? '個'}あたり）` : '1件ごと'}</td>
                 <td>{db.clients.find((c) => c.id === r.clientId)?.name ?? '（指定なし）'}</td>
                 <td className="nowrap">{r.from || r.to ? `${r.from || '…'} 〜 ${r.to || '…'}` : '通年'}</td>
@@ -276,16 +281,27 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
   const exists = db.rates.some((x) => x.id === r.id)
   const options = payees.filter((p) => p.kind !== 'self' && !(p.key in r.payByPayee))
   return (
-    <Modal title={exists ? '単価の編集' : '単価の追加'} onClose={onClose}>
+    <Modal title={exists ? '定番案件の編集' : '定番案件の追加'} onClose={onClose} wide>
       <div className="form">
         <div className="grid2">
-          <label className="field"><span>名称 *</span><input value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="例：年末増便（〇〇物流）" /></label>
+          <label className="field"><span>名称 *（案件登録の一覧に出る名前）</span><input value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="例：A物流 羽田便、年末増便（A物流）" /></label>
           <label className="field"><span>請求先</span>
             <select value={r.clientId ?? ''} onChange={(e) => set('clientId', e.target.value || null)}>
               <option value="">（指定なし）</option>
               {db.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
+        </div>
+        <div className="boxed form">
+          <span className="small"><b>案件の内容</b>（案件登録で選ぶと、この内容が入ります。空欄の項目は入りません）</span>
+          <div className="grid2">
+            <StopList label="積み地" placeholder="積み地 または 案件の通称（例：○○便業務）" values={r.pickups ?? ['']} onChange={(v) => set('pickups', v)} />
+            <StopList label="降ろし地" placeholder="降ろし地（空欄可）" values={r.dropoffs ?? ['']} onChange={(v) => set('dropoffs', v)} />
+            <label className="field"><span>積み時間</span><input type="time" value={r.pickupTime ?? ''} onChange={(e) => set('pickupTime', e.target.value)} /></label>
+            <label className="field"><span>降ろし時間</span><input type="time" value={r.dropoffTime ?? ''} onChange={(e) => set('dropoffTime', e.target.value)} /></label>
+          </div>
+        </div>
+        <div className="grid2">
           <label className="field"><span>適用開始日（空欄＝制限なし）</span><input type="date" value={r.from} onChange={(e) => set('from', e.target.value)} /></label>
           <label className="field"><span>適用終了日（空欄＝制限なし）</span><input type="date" value={r.to} onChange={(e) => set('to', e.target.value)} /></label>
         </div>
@@ -326,7 +342,7 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
           )}
         </div>
         <label className="field"><span>メモ</span><input value={r.note} onChange={(e) => set('note', e.target.value)} /></label>
-        <p className="small muted">単価を変更しても、すでに登録済みの案件の金額は変わりません（案件側で単価を選び直すと反映されます）。</p>
+        <p className="small muted">定番案件を変更しても、すでに登録済みの案件は変わりません（案件側で選び直すと反映されます）。</p>
         <div className="actions">
           {exists && (
             <button className="danger-btn" onClick={() => {
@@ -338,8 +354,11 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
           <span className="spacer" />
           <button className="ghost" onClick={onClose}>キャンセル</button>
           <button onClick={() => {
-            if (!r.name) return alert('名称を入力してください')
-            update((db) => ({ ...db, rates: exists ? db.rates.map((x) => (x.id === r.id ? r : x)) : [...db.rates, r] }))
+            // 空の積み地・降ろし地は保存しない。名称が空なら積み地を名称にする
+            const pickups = (r.pickups ?? []).filter(Boolean)
+            const clean: Rate = { ...r, name: r.name.trim() || pickups[0] || '', pickups, dropoffs: (r.dropoffs ?? []).filter(Boolean) }
+            if (!clean.name) return alert('名称（または積み地）を入力してください')
+            update((db) => ({ ...db, rates: exists ? db.rates.map((x) => (x.id === r.id ? clean : x)) : [...db.rates, clean] }))
             onClose()
           }}>保存</button>
         </div>
@@ -605,7 +624,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
 export function MonthlyPage({ store }: { store: Store }) {
   return <div className="page wide"><MonthlyTab store={store} payees={payeeList(store.db)} /></div>
 }
-/** チャーター単価管理（左メニュー「経理」） */
+/** 定番案件・単価管理（左メニュー「経理」） */
 export function RatesPage({ store }: { store: Store }) {
   return <div className="page wide"><RatesTab store={store} payees={payeeList(store.db)} /></div>
 }

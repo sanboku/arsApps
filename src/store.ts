@@ -122,11 +122,11 @@ export const isClosed = (db: DB, date: string) => db.closedMonths.includes(date.
 /** 利益率（%）。請求額が0なら null */
 export const profitRate = (bill: number, pay: number) => (bill ? Math.round(((bill - pay) / bill) * 1000) / 10 : null)
 
-/** チャーター単価のうち、その日・その請求先で使えるもの */
+/** 定番案件のうち、その日・その請求先で使えるもの */
 export const ratesFor = (db: DB, date: string, clientId: string | null) =>
   db.rates.filter((r) => (!r.clientId || !clientId || r.clientId === clientId) && (!r.from || date >= r.from) && (!r.to || date <= r.to))
 
-/** チャーター単価から、支払先に応じた支払額 */
+/** 定番案件から、支払先に応じた支払額 */
 export const payFromRate = (r: Rate, payeeKey: string | undefined) => (payeeKey && payeeKey in r.payByPayee ? r.payByPayee[payeeKey] : r.payDefault)
 /** 個配なら数量×単価で請求額・支払額を計算し直す */
 export const withPiece = (j: Job): Job => (j.piece ? { ...j, billAmount: j.piece.qty * j.piece.billUnit, payAmount: j.piece.qty * j.piece.payUnit } : j)
@@ -147,7 +147,7 @@ export function setCaseBill(jobs: Job[], groupId: string, amount: number): Job[]
 /** 定額の複数台案件の、案件全体の請求額 */
 export const caseBill = (jobs: Job[], groupId: string) => jobs.filter((j) => j.groupId === groupId).reduce((s, j) => s + j.billAmount, 0)
 
-/** 担当者が変わったときの支払額（チャーター単価適用中なら支払先に応じた額・単価に） */
+/** 担当者が変わったときの支払額（定番案件適用中なら支払先に応じた額・単価に） */
 export function repriceForDriver(db: DB, j: Job, driverId: string | null): Job {
   const r = db.rates.find((x) => x.id === j.rateId)
   if (!r) return { ...j, driverId }
@@ -155,7 +155,7 @@ export function repriceForDriver(db: DB, j: Job, driverId: string | null): Job {
   return { ...j, driverId, payAmount: ratePay(db, r, driverId) }
 }
 
-/** チャーター単価から、担当者に応じた支払額（自社正社員は0） */
+/** 定番案件から、担当者に応じた支払額（自社正社員は0） */
 export const ratePay = (db: DB, r: Rate, driverId: string | null) => {
   const p = payeeOf(db, driverId)
   return p?.kind === 'self' ? 0 : payFromRate(r, p?.key)
@@ -274,9 +274,9 @@ function seed(): DB {
     ],
     jobs: [],
     rates: [
-      { id: 'r1', name: 'A物流 定期便', clientId: 'k1', from: '', to: '', billAmount: 25000, payDefault: 18000, payByPayee: {}, distance: 60, note: '平日毎日の固定業務' },
-      { id: 'r2', name: '年末増便（A物流）', clientId: 'k1', from: `${today().slice(0, 4)}-12-01`, to: `${today().slice(0, 4)}-12-31`, billAmount: 30000, payDefault: 21000, payByPayee: { 'company:c1': 22000 }, distance: 45, note: '12月限定。E運送は22,000円' },
-      { id: 'r3', name: 'D食品 冷凍便', clientId: 'k4', from: '', to: '', billAmount: 22000, payDefault: 17000, payByPayee: {}, distance: 50, note: '' },
+      { id: 'r1', name: 'A物流 定期便', clientId: 'k1', from: '', to: '', billAmount: 25000, payDefault: 18000, payByPayee: {}, distance: 60, note: '平日毎日の固定業務', pickups: ['A物流 定期便'], dropoffs: [], pickupTime: '08:00' },
+      { id: 'r2', name: '年末増便（A物流）', clientId: 'k1', from: `${today().slice(0, 4)}-12-01`, to: `${today().slice(0, 4)}-12-31`, billAmount: 30000, payDefault: 21000, payByPayee: { 'company:c1': 22000 }, distance: 45, note: '12月限定。E運送は22,000円', pickups: ['A物流 東雲センター'], dropoffs: ['都内各所'], pickupTime: '07:30', dropoffTime: '15:00' },
+      { id: 'r3', name: 'D食品 冷凍便', clientId: 'k4', from: '', to: '', billAmount: 22000, payDefault: 17000, payByPayee: {}, distance: 50, note: '', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00' },
       { id: 'r4', name: 'C通販 個配', clientId: 'k3', from: '', to: '', billAmount: 100, payDefault: 80, payByPayee: { 'company:c2': 75 }, note: '1個あたり。F急便は75円', mode: 'piece', unit: '個' },
     ],
     monthlyCases: [

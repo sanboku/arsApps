@@ -172,7 +172,7 @@ export default function Schedule({ store }: { store: Store }) {
       const jobId = id
       const src = db.jobs.find((j) => j.id === jobId)
       if (!src) return db
-      // チャーター単価適用中なら、新しい担当（支払先）に応じた支払額にする
+      // 定番案件適用中なら、新しい担当（支払先）に応じた支払額にする
       const moved = { ...repriceForDriver(db, src, driverId), date }
       if (copy) return { ...db, jobs: [...db.jobs, { ...moved, id: uid(), done: undefined, seriesId: undefined, seriesType: undefined, seriesRule: undefined, seriesUntil: undefined, groupId: undefined, groupIndex: undefined }] }
       return { ...db, jobs: db.jobs.map((j) => (j.id === jobId ? moved : j)) }

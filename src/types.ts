@@ -75,11 +75,11 @@ export interface Job {
   /** 請求額 / 支払額（税抜, 円） */
   billAmount: number
   payAmount: number
-  /** 距離（km）。後から手入力、またはチャーター単価の標準距離 */
+  /** 距離（km）。後から手入力、または定番案件の標準距離 */
   distance?: number
   /** 立替金（高速代・駐車代など。税込の実費で、請求・支払とも同額を消費税なしで計上） */
   advance?: number
-  /** 適用した単価（チャーター単価） */
+  /** 適用した単価（定番案件） */
   rateId?: ID
   /** 完了（管理表で後日チェック） */
   done?: boolean
@@ -131,7 +131,7 @@ export interface Piece {
 }
 
 /**
- * チャーター単価（シーズン案件などの請求額・支払先ごとの支払額）。
+ * 定番案件（シーズン案件などの請求額・支払先ごとの支払額）。
  * 支払先のキーは "company:会社ID" / "driver:ドライバーID"。
  */
 export interface Rate {
@@ -148,6 +148,11 @@ export interface Rate {
   /** 'piece' のときは金額が「単価」（個配：数量×単価） */
   mode?: 'fixed' | 'piece'
   unit?: string
+  /** 定番案件の内容（案件登録の「定番案件から選ぶ」でまとめて入る） */
+  pickups?: string[] // 積み地（案件の通称でも可）
+  dropoffs?: string[] // 降ろし地（空欄可）
+  pickupTime?: string
+  dropoffTime?: string
 }
 
 /** 帳票（請求書 / 支払明細書）。締め後に管理表から作成し、自由に編集できる */

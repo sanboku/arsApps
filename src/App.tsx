@@ -18,7 +18,7 @@ const PAGES = {
   schedule: { label: '案件予定表', C: Schedule },
   ledger: { label: '管理表', C: Ledger },
   monthly: { label: '月末集計案件管理', C: MonthlyPage },
-  rates: { label: 'チャーター単価管理', C: RatesPage },
+  rates: { label: '定番案件・単価管理', C: RatesPage },
   docs: { label: '帳票作成', C: Docs },
   employee: { label: '社員売上', C: EmployeeSalesPage },
   charts: { label: 'グラフ', C: Charts },

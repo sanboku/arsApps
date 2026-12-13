@@ -34,7 +34,7 @@ export function DriverOptions({ db }: { db: DB }) {
   )
 }
 
-function StopList({ label, values, placeholder, onChange }: { label: string; values: string[]; placeholder?: string; onChange: (v: string[]) => void }) {
+export function StopList({ label, values, placeholder, onChange }: { label: string; values: string[]; placeholder?: string; onChange: (v: string[]) => void }) {
   const list = values.length ? values : ['']
   return (
     <div className="field">
@@ -158,13 +158,17 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
     const r = db.rates.find((x) => x.id === id)
     if (!r) return set('rateId', undefined)
     setJob((j) => {
-      const base = { ...j, rateId: r.id, clientId: r.clientId ?? j.clientId, distance: r.distance ?? j.distance }
+      // 定番案件に登録した内容（積み地・降ろし地・時間）があれば一緒に入れる
+      const content = {
+        ...(r.pickups?.some(Boolean) ? { pickups: [...r.pickups], dropoffs: r.dropoffs?.filter(Boolean).length ? [...r.dropoffs] : [''] } : {}),
+        ...(r.pickupTime || r.dropoffTime ? { pickupTime: r.pickupTime ?? '', dropoffTime: r.dropoffTime ?? '' } : {}),
+      }
+      const base = { ...j, ...content, rateId: r.id, clientId: r.clientId ?? j.clientId, distance: r.distance ?? j.distance }
       // 個配の単価なら数量×単価、それ以外は1件の金額
       if (r.mode === 'piece') return withPiece({ ...base, piece: { unit: r.unit || '個', qty: j.piece?.qty ?? 0, billUnit: r.billAmount, payUnit: ratePay(db, r, j.driverId) } })
       return { ...base, piece: undefined, billAmount: r.billAmount, payAmount: ratePay(db, r, j.driverId) }
     })
   }
-  /** 単価適用中に担当者を変えたら、支払先に応じた支払額に更新 */
   /**
    * 積み日・降ろし日。内部では「積み日（date）＋日数（days）」で持つ。
    * 積み日を変えたとき、同じ日の案件は降ろし日も一緒に動かし、別の日なら降ろし日はそのまま（積み日より前にはしない）。
@@ -181,6 +185,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
       const n = Math.min(31, Math.max(1, daysBetween(j.date, d) + 1))
       return { ...j, days: n > 1 ? n : undefined }
     })
+  /** 単価適用中に担当者を変えたら、支払先に応じた支払額に更新 */
   const setDriver = (driverId: string | null) => setJob((j) => repriceForDriver(db, j, driverId))
   /** 単価・精算方法の選択（"r:単価ID" / "m:月末集計案件ID" / 手入力） */
   const setPricing = (v: string) => {
@@ -276,7 +281,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
             }
             else if (j.groupId && groups.has(j.groupId)) {
               n = { ...n, ...shared } // 同じ案件の他車両には共通項目のみ反映
-              // チャーター単価を新しく選んだら、他の車両にも適用（支払額は各車両の支払先に応じて）
+              // 定番案件を新しく選んだら、他の車両にも適用（支払額は各車両の支払先に応じて）
               if (rate && self.rateId !== original?.rateId) n = repriceForDriver(db, withPiece({ ...n, rateId: rate.id, billAmount: self.billAmount, piece: self.piece && { ...self.piece } }), n.driverId)
             }
             if (j.id in sibDrivers) n = repriceForDriver(db, n, sibDrivers[j.id])
@@ -335,7 +340,24 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   return (
     <Modal title={title ?? (isNew ? '案件登録' : '案件編集')} onClose={onClose} wide>
       <div className="job-form">
-      {header && <div className="job-form-header">{header}</div>}
+      {(header || isNew) && (
+        <div className="job-form-header">
+          {header}
+          {isNew && db.rates.length > 0 && (
+            <label className="pick-template">
+              <span>定番案件から選ぶ</span>
+              <select value="" onChange={(e) => e.target.value && setPricing(`r:${e.target.value}`)}>
+                <option value="">（選ぶと内容と金額がまとめて入ります）</option>
+                {ratesFor(db, job.date, null).map((r) => {
+                  const cl = db.clients.find((c) => c.id === r.clientId)?.name
+                  // 名称に請求先が入っていなければ、後ろに請求先を付けて見分けやすくする
+                  return <option key={r.id} value={r.id}>{r.name}{cl && !r.name.includes(cl) ? `（${cl}）` : ''}</option>
+                })}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       <div className="form col">
         <div className={isNew ? 'grid-date-row' : 'grid-date-row edit'}>
           <label className="field"><span>積み日{isNew && seriesType ? '（開始日）' : ''}</span>
@@ -376,7 +398,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           <label className="field"><span>単価・精算方法</span>
             <select value={job.monthlyId ? `m:${job.monthlyId}` : job.rateId ? `r:${job.rateId}` : ''} onChange={(e) => setPricing(e.target.value)}>
               <option value="">（手入力）</option>
-              <optgroup label="チャーター単価（金額を自動入力）">
+              <optgroup label="定番案件（内容・金額を自動入力）">
                 {rateOptions.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
                 {rate && !rateOptions.includes(rate) && <option value={`r:${rate.id}`}>{rate.name}（期間外）</option>}
               </optgroup>
