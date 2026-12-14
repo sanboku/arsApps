@@ -171,6 +171,7 @@ tr.clickable { cursor: pointer; }
 .sched th.sat { color: var(--primary); }
 .sched td { padding: 2px 3px; height: 28px; cursor: pointer; position: relative; }
 .sched tr.am td, .sched tr.am .sticky2 { border-bottom: 1px dashed #d1d5db; }
+.sched tr.pm td, .sched tr.pm th, .sched tr.am th.sticky { border-bottom: 2px solid #aab2c3; }
 .sched tr.pm td { background-color: #00000005; }
 .sched th.sticky2 { position: sticky; left: 160px; z-index: 2; background: #fafbfe; padding: 2px; font-size: 10px; font-weight: 400; color: var(--muted); text-align: center; vertical-align: middle; }
 .sched td:hover { background: #f7f9fd; }
