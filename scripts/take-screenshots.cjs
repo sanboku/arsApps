@@ -42,7 +42,7 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await p.locator('.job', { hasText: '小林' }).first().click()
   await shot(p, 'job-edit-multi.png')
   await cancel()
-  await p.click('text=今日')
+  await p.getByRole('button', { name: '今日', exact: true }).click()
   await p.waitForTimeout(200)
   await p.locator('.memo').first().click()
   await shot(p, 'memo.png')
