@@ -348,7 +348,7 @@ export default function Schedule({ store }: { store: Store }) {
             </select>
             <select value={search.type} onChange={(e) => setSearch({ ...search, type: e.target.value as Search['type'] })}>
               <option value="">種類：すべて</option>
-              <option value="single">単発</option>
+              <option value="single">スポット</option>
               <option value="regular">定期案件</option>
               <option value="fixed">固定業務</option>
               <option value="memo">メモ</option>

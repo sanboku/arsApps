@@ -498,9 +498,9 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
 
         <div className="boxed form">
           <div className="grid2">
-            <label className="field"><span>繰り返し</span>
+            <label className="field"><span>案件種別</span>
               <select value={seriesType} onChange={(e) => setSeriesType(e.target.value as SeriesType | '')}>
-                <option value="">単発</option>
+                <option value="">スポット</option>
                 <option value="regular">定期案件</option>
                 <option value="fixed">固定業務</option>
               </select>
@@ -541,7 +541,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
           )}
           {ruleChanged && (
             <p className="small warn-text">
-              保存すると、この日より後の繰り返しカードを{seriesType ? '新しい設定で作り直します' : '削除し、この日だけの単発案件にします'}（この日より後に個別で変更した内容はリセットされます）。
+              保存すると、この日より後の繰り返しカードを{seriesType ? '新しい設定で作り直します' : '削除し、この日だけのスポット案件にします'}（この日より後に個別で変更した内容はリセットされます）。
             </p>
           )}
           {typeOnlyChanged && seriesType && <p className="small muted">このシリーズのカードをすべて「{SERIES_LABEL[seriesType]}」に変更します。</p>}
