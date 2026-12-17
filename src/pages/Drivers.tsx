@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import type { Store } from '../store'
-import { orderedRowKeys, today, uid } from '../store'
+import { orderedRowKeys, uid } from '../store'
 import type { Company, Driver, DriverKind } from '../types'
-import { JobForm, Modal } from '../components'
+import { Modal } from '../components'
 
 const KIND_LABEL: Record<DriverKind, string> = { individual: '個人委託', company: '所属会社', employee: '自社正社員' }
 
 export default function Drivers({ store }: { store: Store }) {
-  const { db, update } = store
+  const { db } = store
   const [edit, setEdit] = useState<Driver | null>(null)
-  const [jobFor, setJobFor] = useState<string | null>(null)
   const [q, setQ] = useState('')
   // 所属（区分・委託会社）と、予定表に出すかどうかで絞り込み
   const [group, setGroup] = useState('') // '' | 'employee' | 'individual' | 'company' | 'c:会社ID'
@@ -60,7 +59,6 @@ export default function Drivers({ store }: { store: Store }) {
                 <td>{KIND_LABEL[d.kind]}{d.companyId && <div className="muted small">{db.companies.find((c) => c.id === d.companyId)?.name}{d.ownRow && '・独立行'}</div>}</td>
                 <td>{d.showOnCalendar ? '○' : <span className="muted">非表示</span>}</td>
                 <td className="nowrap">
-                  <button className="ghost small" onClick={() => setJobFor(d.id)}>案件作成</button>
                   <button className="ghost small" onClick={() => setEdit(d)}>編集</button>
                 </td>
               </tr>
@@ -72,7 +70,6 @@ export default function Drivers({ store }: { store: Store }) {
       <RowOrderEditor store={store} />
 
       {edit && <DriverForm store={store} initial={edit} onClose={() => setEdit(null)} />}
-      {jobFor && <JobForm db={db} initial={{ driverId: jobFor, date: today() }} isNew onSave={update} onClose={() => setJobFor(null)} />}
     </div>
   )
 }
