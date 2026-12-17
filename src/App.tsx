@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CrumbContext } from './crumb'
 import { Icon } from './icons'
-import { fmtMD, today, useDB } from './store'
+import { fmtMD, fmtStamp, today, useDB } from './store'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import Schedule from './pages/Schedule'
@@ -12,11 +12,12 @@ import Docs from './pages/Docs'
 import EmployeeSalesPage from './pages/EmployeeSales'
 import Charts from './pages/Charts'
 import Vehicles from './pages/Vehicles'
+import Users from './pages/Users'
 
 const PAGES = {
   home: { label: 'トップ', C: Home },
   schedule: { label: '案件予定表', C: Schedule },
-  ledger: { label: '管理表', C: Ledger },
+  ledger: { label: '受注案件一覧', C: Ledger },
   monthly: { label: '月末集計案件管理', C: MonthlyPage },
   rates: { label: '定番案件・単価管理', C: RatesPage },
   docs: { label: '帳票作成', C: Docs },
@@ -26,6 +27,7 @@ const PAGES = {
   clients: { label: '請求先', C: Clients },
   vehicles: { label: '車両管理', C: Vehicles },
   settings: { label: '自社情報', C: SettingsPage },
+  users: { label: 'アカウント', C: Users },
 } as const
 export type PageKey = keyof typeof PAGES
 
@@ -33,7 +35,7 @@ export type PageKey = keyof typeof PAGES
 const GROUPS: { label: string; pages: PageKey[] }[] = [
   { label: '日々の業務', pages: ['schedule'] },
   { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs', 'employee', 'charts'] },
-  { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles', 'settings'] },
+  { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles', 'settings', 'users'] },
 ]
 const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))
 
@@ -68,9 +70,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  store.setCurrentUser(user)
   if (!user)
     return (
       <Login
+        users={store.db.users}
         onLogin={(name) => {
           sessionStorage.setItem('arsapps-user', name)
           setUser(name)
@@ -124,6 +128,9 @@ export default function App() {
           <button className="menu-btn" onClick={() => setMobileOpen(true)} aria-label="メニューを開く">☰</button>
           <span className="top-date">今日 {fmtMD(today())}</span>
           <span className="spacer" />
+          {store.db.lastEdit && (
+            <span className="top-edit" title="このアプリのデータを最後に変更した人">最終更新：{store.db.lastEdit.by}（{fmtStamp(store.db.lastEdit.at)}）</span>
+          )}
           <span className="top-user">{user}</span>
           <button
             className="top-logout"

@@ -45,6 +45,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M9.5 20v-5.5h5V20M8 11h.01M16 11h.01" />
     </>
   ),
+  users: (
+    <>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c.6-3.6 3.4-6 7-6s6.4 2.4 7 6" />
+      <path d="M17.5 4.5l1 1 2-2" />
+    </>
+  ),
   employee: (
     <>
       <circle cx="9" cy="7.5" r="3" />

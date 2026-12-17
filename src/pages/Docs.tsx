@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Store } from '../store'
-import { fmtMD, isClosed, today, useMonth, yen } from '../store'
+import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, type SumRow } from '../billing'
 import DocEditor, { SEND_STATUSES, buildDoc, partyTotal } from './DocEditor'
@@ -46,7 +46,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
 }) {
   const { db, update } = store
   const docOf = (kind: BillingDoc['kind'], key: string) => db.docs.find((d) => d.month === month && d.kind === kind && d.partyKey === key)
-  /** 帳票を開く（なければ管理表から作成） */
+  /** 帳票を開く（なければ受注案件一覧から作成） */
   const open = (kind: BillingDoc['kind'], key: string) => {
     const existing = docOf(kind, key)
     if (existing) return onOpen(existing.id)
@@ -62,7 +62,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
         {rows.filter((r) => r.key.startsWith('client:') || r.key.startsWith('company:') || r.key.startsWith('driver:')).map((r) => {
           const ok = r.key !== 'client:none'
           const doc = docOf(kind, r.key)
-          // 帳票を作った後に管理表（金額・立替金）が変わっていたら知らせる
+          // 帳票を作った後に受注案件一覧（金額・立替金）が変わっていたら知らせる
           const changed = doc && doc.sourceTotal !== undefined && doc.sourceTotal !== partyTotal(db, month, kind, r.key)
           return (
             <tr key={r.key}>
@@ -73,7 +73,8 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
               <td className="right">{r.advance ? yen(r.advance) : '—'}</td>
               <td>
                 {!ok ? <span className="muted">対象外</span> : !doc ? <span className="muted">未作成</span> : doc.edited ? '編集済み' : '作成済み'}
-                {changed && <div className="small warn-text">作成後に管理表が変わっています</div>}
+                {doc?.updatedBy && <div className="small muted">最終更新：{stampText(doc)}</div>}
+                {changed && <div className="small warn-text">作成後に受注案件一覧が変わっています</div>}
               </td>
               <td>
                 {doc ? (
@@ -97,8 +98,8 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
     <>
       {!closed && (
         <div className="notice">
-          この月はまだ締めていません。帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に管理表が変わっています」と表示されるので、帳票の「管理表から作り直す」で更新してください）。
-          <a className="small" href="#ledger">月の締めは「管理表」で行います</a>
+          この月はまだ締めていません。帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に受注案件一覧が変わっています」と表示されるので、帳票の「受注案件一覧から作り直す」で更新してください）。
+          <a className="small" href="#ledger">月の締めは「受注案件一覧」で行います</a>
         </div>
       )}
       <div className="card">

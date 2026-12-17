@@ -1,8 +1,9 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import type { DB, Job, Memo, Piece, RecurRule, SeriesType } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, textColorFor, today, uid, withPiece, yen } from './store'
+import type { DB, Job, Memo, Piece, RecurRule, SeriesType, Stamped } from './types'
+import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** stamp を渡すと、タイトルの下に「最終更新：〇〇（日時）」を表示する */
+export function Modal({ title, onClose, children, wide, stamp }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; stamp?: Stamped }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''}`}>
@@ -10,6 +11,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
           <h3>{title}</h3>
           <button className="ghost" onClick={onClose} aria-label="閉じる">✕</button>
         </div>
+        {stamp?.updatedBy && <p className="modal-stamp">最終更新：{stampText(stamp)}</p>}
         {children}
       </div>
     </div>
@@ -150,7 +152,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   const set = <K extends keyof Job>(k: K, v: Job[K]) => setJob((j) => ({ ...j, [k]: v }))
   const original = db.jobs.find((j) => j.id === job.id)
   const inSeries = !isNew && !!job.seriesId
-  // 締め済みの月の案件は変更できない（締め解除は管理表から）
+  // 締め済みの月の案件は変更できない（締め解除は受注案件一覧から）
   const locked = !isNew && !!original && isClosed(db, original.date)
   const rate = db.rates.find((r) => r.id === job.rateId)
   const rateOptions = ratesFor(db, job.date, job.clientId)
@@ -192,7 +194,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
     const [t, id] = v.split(':')
     if (t === 'm') {
       const c = db.monthlyCases.find((x) => x.id === id)
-      // 月末集計案件のカードは金額を持たない（月末に管理表で入力）
+      // 月末集計案件のカードは金額を持たない（月末に受注案件一覧で入力）
       return setJob((j) => ({ ...j, monthlyId: id, clientId: c?.clientId ?? j.clientId, rateId: undefined, piece: undefined, billAmount: 0, payAmount: 0, advance: undefined }))
     }
     setJob((j) => ({ ...j, monthlyId: undefined }))
@@ -227,7 +229,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   const save = () => {
     const clean = { ...job, pickups: job.pickups.filter(Boolean), dropoffs: job.dropoffs.filter(Boolean) }
     if (!clean.pickups.length) return alert('積み地（または業務名）を入力してください')
-    if (locked || isClosed(db, clean.date)) return alert('締め済みの月の案件は登録・変更できません。管理表で締めを解除してください。')
+    if (locked || isClosed(db, clean.date)) return alert('締め済みの月の案件は登録・変更できません。受注案件一覧で締めを解除してください。')
     if (!validateRule()) return
     // 休暇の日にかかっていないか（複数日の案件は期間中すべて）
     const offDay = clean.driverId ? db.leaves.find((l) => l.driverId === clean.driverId && covers(clean, l.date)) : undefined
@@ -319,7 +321,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   }
 
   const remove = (wholeGroup: boolean) => {
-    if (locked) return alert('締め済みの月の案件は削除できません。管理表で締めを解除してください。')
+    if (locked) return alert('締め済みの月の案件は削除できません。受注案件一覧で締めを解除してください。')
     const msg = wholeGroup ? `この案件の全${siblings.length + 1}台を削除しますか？` : scope === 'future' ? 'この日以降の同じ繰り返しカードをすべて削除しますか？' : 'この案件を削除しますか？'
     if (!confirm(msg)) return
     onDelete?.((db) => {
@@ -338,7 +340,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
   const clientColor = db.clients.find((c) => c.id === job.clientId)?.color ?? '#94a3b8'
 
   return (
-    <Modal title={title ?? (isNew ? '案件登録' : '案件編集')} onClose={onClose} wide>
+    <Modal title={title ?? (isNew ? '案件登録' : '案件編集')} onClose={onClose} wide stamp={original}>
       <div className="job-form">
       {(header || isNew) && (
         <div className="job-form-header">
@@ -377,7 +379,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
             </label>
           )}
         </div>
-        {locked && <p className="small warn-text">この案件は締め済みの月のため変更できません（締め解除は「管理表」から）。</p>}
+        {locked && <p className="small warn-text">この案件は締め済みの月のため変更できません（締め解除は「受注案件一覧」から）。</p>}
         <label className="field"><span>請求先</span>
           <select value={job.clientId ?? ''} onChange={(e) => set('clientId', e.target.value || null)}>
             <option value="">（未設定）</option>
@@ -418,7 +420,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
         </div>
         {job.monthlyId ? (
           <p className="boxed small monthly-note">
-            📅 月末集計案件のカードです。金額はカードでは入力せず、月末に「管理表」の<b>月末集計案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
+            📅 月末集計案件のカードです。金額はカードでは入力せず、月末に「受注案件一覧」の<b>月末集計案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
           </p>
         ) : (
           <>
@@ -580,7 +582,7 @@ export function MemoForm({ db, initial, onSave, onClose }: { db: DB; initial: Pa
   const set = <K extends keyof Memo>(k: K, v: Memo[K]) => setM((x) => ({ ...x, [k]: v }))
   const exists = db.memos.some((x) => x.id === m.id)
   return (
-    <Modal title={exists ? 'メモ編集' : 'メモ追加'} onClose={onClose}>
+    <Modal title={exists ? 'メモ編集' : 'メモ追加'} onClose={onClose} stamp={db.memos.find((x) => x.id === m.id)}>
       <div className="form">
         <div className="grid3">
           <label className="field"><span>日付</span><input type="date" value={m.date} onChange={(e) => set('date', e.target.value)} /></label>

@@ -1,5 +1,22 @@
 export type ID = string
 
+/** 最後に変更した人と日時（保存のたびに自動で記録） */
+export interface Stamped {
+  updatedBy?: string
+  updatedAt?: string // ISO日時
+}
+
+/** ログインするアカウント（事務所スタッフ） */
+export interface User extends Stamped {
+  id: ID
+  loginId: string
+  password: string // サンプル版のため平文。本番ではサーバー側で管理する
+  name: string // 最終更新者として表示する名前
+}
+
+/** 受注案件の状態 */
+export type JobStatus = 'open' | 'done' | 'cancel' | 'cancelPickup' | 'cancelDepart'
+
 /** 委託区分: 個人 / 所属会社 / 自社正社員 */
 export type DriverKind = 'individual' | 'company' | 'employee'
 
@@ -11,12 +28,12 @@ export interface PartyInfo {
   address?: string
 }
 
-export interface Company extends PartyInfo {
+export interface Company extends Stamped, PartyInfo {
   id: ID
   name: string // 略称
 }
 
-export interface Driver {
+export interface Driver extends Stamped {
   id: ID
   fullName: string
   kana: string
@@ -32,7 +49,7 @@ export interface Driver {
   ownRow?: boolean
 }
 
-export interface Client extends PartyInfo {
+export interface Client extends Stamped, PartyInfo {
   id: ID
   name: string // 略称
   color: string
@@ -49,7 +66,7 @@ export interface RecurRule {
 /** 固定業務（毎日固定の役割） / 定期案件（期間限定の定期案件など） */
 export type SeriesType = 'fixed' | 'regular'
 
-export interface Job {
+export interface Job extends Stamped {
   id: ID
   date: string // YYYY-MM-DD（複数日の案件は初日）
   /** 何日かかる案件か（2以上で日をまたいで表示。未指定は1日） */
@@ -81,11 +98,13 @@ export interface Job {
   advance?: number
   /** 適用した単価（定番案件） */
   rateId?: ID
-  /** 完了（管理表で後日チェック） */
+  /** 状態（未完了・完了・キャンセル…）。受注案件一覧で後日チェック */
+  status?: JobStatus
+  /** 旧形式の完了フラグ（読み込み時に status へ移す） */
   done?: boolean
   /** 個配：数量×単価で金額を決める案件。設定時は billAmount / payAmount を自動計算 */
   piece?: Piece
-  /** 月末集計案件のカード。金額はカードでは持たず、月末に管理表でまとめて入力する */
+  /** 月末集計案件のカード。金額はカードでは持たず、月末に受注案件一覧でまとめて入力する */
   monthlyId?: ID
   /** 複数台案件で、請求は台数に関係なく定額（案件全体で1件分）。請求額は1台目のカードだけが持ち、他の車両は0円 */
   billPerCase?: boolean
@@ -95,7 +114,7 @@ export interface Job {
  * 月末集計案件（例：たのめーる配送便）。毎日カードは出すが、精算は月単位。
  * 支払はドライバーごとに配送表の数量 × 支払単価、請求は先方のデータの数量 × 請求単価で別々に入力する。
  */
-export interface MonthlyCase {
+export interface MonthlyCase extends Stamped {
   id: ID
   name: string
   clientId: ID | null
@@ -111,7 +130,7 @@ export interface MonthlyItem {
   payByPayee: Record<string, number> // 支払先ごとの支払単価
 }
 /** 月末集計案件の月ごとの実績。driverId があれば支払（配送表）、null なら請求（先方データ） */
-export interface MonthlyEntry {
+export interface MonthlyEntry extends Stamped {
   id: ID
   month: string
   caseId: ID
@@ -134,7 +153,7 @@ export interface Piece {
  * 定番案件（シーズン案件などの請求額・支払先ごとの支払額）。
  * 支払先のキーは "company:会社ID" / "driver:ドライバーID"。
  */
-export interface Rate {
+export interface Rate extends Stamped {
   id: ID
   name: string
   clientId: ID | null
@@ -155,14 +174,14 @@ export interface Rate {
   dropoffTime?: string
 }
 
-/** 帳票（請求書 / 支払明細書）。締め後に管理表から作成し、自由に編集できる */
+/** 帳票（請求書 / 支払明細書）。締め後に受注案件一覧から作成し、自由に編集できる */
 export interface DocLine {
   date: string
   text: string
   advance?: number // 立替金（税込）
   amount: number // 金額（税抜）
 }
-export interface BillingDoc {
+export interface BillingDoc extends Stamped {
   id: ID
   month: string // YYYY-MM
   kind: 'invoice' | 'payment'
@@ -178,7 +197,7 @@ export interface BillingDoc {
   edited: boolean
   /** 消費税を計算しない（免税の個人ドライバーへの支払など） */
   noTax?: boolean
-  /** 作成時の管理表の合計（金額＋立替金）。管理表がその後変わったかの判定に使う */
+  /** 作成時の受注案件一覧の合計（金額＋立替金）。受注案件一覧がその後変わったかの判定に使う */
   sourceTotal?: number
   /** 送付状況 */
   sendStatus?: SendStatus
@@ -188,7 +207,7 @@ export interface BillingDoc {
 export type SendStatus = '未送付' | '送付済み' | '保留'
 
 /** 自社情報（帳票の発行元） */
-export interface Settings {
+export interface Settings extends Stamped {
   companyName: string
   zip: string
   address: string
@@ -199,7 +218,7 @@ export interface Settings {
 }
 
 /** 案件ではないメモ用カード */
-export interface Memo {
+export interface Memo extends Stamped {
   id: ID
   date: string
   driverId: ID | null // null = 担当者未定の行に表示
@@ -211,7 +230,7 @@ export interface Memo {
 /** 通常休暇 / 希望休 */
 export type LeaveKind = 'normal' | 'request'
 
-export interface Leave {
+export interface Leave extends Stamped {
   id: ID
   driverId: ID
   date: string
@@ -224,7 +243,7 @@ export interface Repair {
   cost: number
 }
 
-export interface Vehicle {
+export interface Vehicle extends Stamped {
   id: ID
   plate: string
   name: string
@@ -249,6 +268,10 @@ export interface DB {
   closedMonths: string[]
   docs: BillingDoc[]
   settings: Settings
+  /** ログインするアカウント */
+  users: User[]
+  /** 最後に変更した人と日時（データ全体） */
+  lastEdit?: { by: string; at: string }
   /** 予定表の行の並び順（"d:ドライバーID" / "c:会社ID"）。会社内の並びは drivers の配列順 */
   rowOrder?: string[]
 }

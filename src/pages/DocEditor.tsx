@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
-import { entryPay, itemPayUnit, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
+import { entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
@@ -58,13 +58,13 @@ export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], pa
   return lines
 }
 
-/** 管理表上の合計（金額＋立替金。月末集計案件の実績も含む） */
+/** 受注案件一覧上の合計（金額＋立替金。月末集計案件の実績も含む） */
 export const partyTotal = (db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) =>
   partyJobs(db, month, kind, partyKey).reduce((s, j) => s + (kind === 'invoice' ? j.billAmount : j.payAmount) + (j.advance ?? 0), 0) +
   monthlyLines(db, month, kind, partyKey).reduce((s, l) => s + l.amount, 0)
 
 /**
- * 管理表（その月の案件）から帳票を作る。
+ * 受注案件一覧（その月の案件）から帳票を作る。
  * 固定業務・定期案件（同じシリーズで金額が同じもの）は「期間・回数 × 単価」の1行にまとめる。
  */
 export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string, number: string): BillingDoc {
@@ -225,6 +225,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
       <div className="doc-toolbar">
         <button className="ghost" onClick={onClose}>← 閉じる</button>
         <b>{TITLE[doc.kind]}：{doc.toName}</b>
+        {doc.updatedBy && <span className="small muted">最終更新：{stampText(doc)}</span>}
         <span className="spacer" />
         <label className="inline small">
           送付状況
@@ -236,7 +237,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
           </select>
         </label>
         <label className="inline small"><input type="checkbox" checked={!!doc.noTax} onChange={(e) => set('noTax', e.target.checked)} />消費税なし</label>
-        <button className="ghost" onClick={() => { if (confirm('管理表の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>管理表から作り直す</button>
+        <button className="ghost" onClick={() => { if (confirm('受注案件一覧の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>受注案件一覧から作り直す</button>
         <button className="secondary" onClick={exportExcel}>Excel出力</button>
         <button onClick={print}>印刷・PDF保存</button>
       </div>

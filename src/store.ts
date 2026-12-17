@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import JapaneseHolidays from 'japanese-holidays'
-import type { DB, Driver, Job, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
+import type { DB, Driver, Job, JobStatus, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
 
 // ---- 日付ユーティリティ（ローカル日付を YYYY-MM-DD で扱う） ----
 export const ymd = (d: Date) =>
@@ -241,7 +241,57 @@ export const emptyJob = (p: Partial<Job> = {}): Job => ({
   ...p,
 })
 
+// ---- 受注案件の状態 ----
+export const JOB_STATUS: Record<JobStatus, string> = {
+  open: '未完了',
+  done: '完了',
+  cancel: 'キャンセル',
+  cancelPickup: '積地キャンセル',
+  cancelDepart: '出発後キャンセル',
+}
+export const JOB_STATUS_KEYS = Object.keys(JOB_STATUS) as JobStatus[]
+export const jobStatus = (j: Job): JobStatus => j.status ?? (j.done ? 'done' : 'open')
+export const isCancelled = (j: Job) => jobStatus(j).startsWith('cancel')
+
+// ---- 最終更新者 ----
+/** 「12/17 10:32」の形 */
+export const fmtStamp = (iso?: string) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+export const stampText = (r?: { updatedBy?: string; updatedAt?: string }) => (r?.updatedBy ? `${r.updatedBy}（${fmtStamp(r.updatedAt)}）` : '')
+
+/**
+ * 変更前と変更後を比べて、追加・変更された記録に「最終更新者・日時」を付ける。
+ * 画面側は今まで通り新しいオブジェクトを作って保存するだけでよい（中身が同じオブジェクトはそのまま）。
+ */
+function stampChanges(prev: DB, next: DB, by: string | null): DB {
+  if (!by || prev === next) return next
+  const at = new Date().toISOString()
+  const out = { ...next } as unknown as Record<string, unknown>
+  const before = prev as unknown as Record<string, unknown>
+  let changed = false
+  for (const k of Object.keys(out)) {
+    if (k === 'lastEdit' || out[k] === before[k]) continue
+    changed = true
+    const cur = out[k]
+    if (Array.isArray(cur) && Array.isArray(before[k])) {
+      const old = new Map((before[k] as { id?: string }[]).filter((x) => x && typeof x === 'object' && 'id' in x).map((x) => [x.id, x]))
+      out[k] = cur.map((x) => (x && typeof x === 'object' && 'id' in x && old.get(x.id) !== x ? { ...x, updatedBy: by, updatedAt: at } : x))
+    } else if (k === 'settings') {
+      out[k] = { ...(cur as object), updatedBy: by, updatedAt: at }
+    }
+  }
+  if (changed) out.lastEdit = { by, at }
+  return out as unknown as DB
+}
+
 // ---- 初期サンプルデータ ----
+const SEED_USERS: DB['users'] = [
+  { id: 'u1', loginId: 'admin', password: 'password', name: '事務所 管理者' },
+  { id: 'u2', loginId: 'staff', password: 'password', name: '事務 田村' },
+]
 // 今月の1日〜来月末までの予定を、見やすい件数で用意する（社名・人名はすべて架空）
 function seed(): DB {
   const m0 = monthStart(today())
@@ -251,6 +301,7 @@ function seed(): DB {
   const weekdays: RecurRule = { freq: 'dow', dows: [1, 2, 3, 4, 5], holidays: false, interval: 1 }
 
   const db: DB = {
+    users: SEED_USERS,
     companies: [
       { id: 'c1', name: 'E運送', officialName: '株式会社E運送', honorific: '御中', zip: '272-0001', address: '千葉県市川市サンプル町 4-5-6' },
       { id: 'c2', name: 'F急便', officialName: 'F急便株式会社', honorific: '御中', zip: '340-0001', address: '埼玉県草加市サンプル町 7-8-9' },
@@ -336,7 +387,7 @@ function seed(): DB {
   )
 
   // 過去の案件は完了済みにしておく
-  db.jobs = db.jobs.map((j) => (j.date < today() ? { ...j, done: true } : j))
+  db.jobs = db.jobs.map((j) => (j.date < today() ? { ...j, status: 'done' as const } : j))
 
   // 休暇：案件のない日に入れる
   const free = (driverId: string, from: string) => {
@@ -357,7 +408,13 @@ const load = (): DB => {
     // 古い形式のデータは使わないので消しておく
     for (const old of ['arsapps-db-v1', 'arsapps-db-v2']) localStorage.removeItem(old)
     const raw = localStorage.getItem(KEY)
-    if (raw) return { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, ...JSON.parse(raw) } // 後から追加した項目は既定値で補う
+    if (raw) {
+      // 後から追加した項目は既定値で補う
+      const db: DB = { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, users: SEED_USERS, ...JSON.parse(raw) }
+      // 旧形式の「完了」チェックを状態（status）に移す
+      db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
+      return db
+    }
   } catch {
     /* noop */
   }
@@ -370,12 +427,15 @@ const load = (): DB => {
  */
 export function useDB() {
   const [db, setDb] = useState<DB>(load)
+  /** ログイン中の人の名前（変更した記録に「最終更新者」として付ける） */
+  const userRef = useRef<string | null>(null)
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(db))
   }, [db])
-  const update = useCallback((fn: (draft: DB) => DB) => setDb((prev) => fn(prev)), [])
+  const update = useCallback((fn: (draft: DB) => DB) => setDb((prev) => stampChanges(prev, fn(prev), userRef.current)), [])
   const reset = useCallback(() => setDb(seed()), [])
-  return { db, update, reset }
+  const setCurrentUser = useCallback((name: string | null) => { userRef.current = name }, [])
+  return { db, update, reset, setCurrentUser }
 }
 export type Store = ReturnType<typeof useDB>
 

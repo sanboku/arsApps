@@ -4,9 +4,9 @@ import { addDays, covers, daysUntil, fmtMD, routeText, today, weekStart } from '
 
 const TILES = [
   { key: 'schedule', title: '案件予定表', desc: 'ドライバー×日付で案件を管理' },
-  { key: 'ledger', title: '管理表', desc: '請求額・支払額・月の締め' },
+  { key: 'ledger', title: '受注案件一覧', desc: '請求額・支払額・月の締め' },
   { key: 'monthly', title: '月末集計案件管理', desc: '配送表で月末に精算する案件' },
-  { key: 'rates', title: '定番案件・単価管理', desc: 'シーズン案件・支払先ごとの単価' },
+  { key: 'rates', title: '定番案件・単価管理', desc: 'よく出る案件の内容と金額' },
   { key: 'docs', title: '帳票作成', desc: '請求書・支払明細書・PDF' },
   { key: 'employee', title: '社員売上', desc: '自社正社員ごとの売上と推移' },
   { key: 'charts', title: 'グラフ', desc: '請求先ごとの売上（7月始まりの年度）' },
@@ -14,6 +14,7 @@ const TILES = [
   { key: 'clients', title: '請求先', desc: '略称・正式名称・カードの色' },
   { key: 'vehicles', title: '車両管理', desc: '車検・修理・貸出' },
   { key: 'settings', title: '自社情報', desc: '帳票の発行元・振込先' },
+  { key: 'users', title: 'アカウント', desc: 'ログインする人と最終更新者の名前' },
 ]
 
 export default function Home({ store }: { store: Store }) {

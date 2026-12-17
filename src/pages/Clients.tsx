@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Store } from '../store'
-import { uid } from '../store'
+import { stampText, uid } from '../store'
 import type { Client } from '../types'
 
 const PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b']
@@ -18,7 +18,7 @@ export default function Clients({ store }: { store: Store }) {
       </p>
       <div className="card scroll-x">
         <table className="client-table">
-          <thead><tr><th>色</th><th>略称（画面表示）</th><th>正式名称（請求書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>案件数</th><th></th></tr></thead>
+          <thead><tr><th>色</th><th>略称（画面表示）</th><th>正式名称（請求書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>案件数</th><th>最終更新</th><th></th></tr></thead>
           <tbody>
             {db.clients.map((c) => (
               <tr key={c.id}>
@@ -33,6 +33,7 @@ export default function Clients({ store }: { store: Store }) {
                 <td><input className="zip" value={c.zip ?? ''} onChange={(e) => setClient(c.id, { zip: e.target.value })} /></td>
                 <td><input value={c.address ?? ''} onChange={(e) => setClient(c.id, { address: e.target.value })} /></td>
                 <td>{db.jobs.filter((j) => j.clientId === c.id).length}</td>
+                <td className="stamp-cell">{stampText(c) || '—'}</td>
                 <td>
                   <button className="ghost small" onClick={() => {
                     if (!confirm(`${c.name} を削除しますか？`)) return

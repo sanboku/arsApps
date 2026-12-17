@@ -80,7 +80,7 @@ export default function EmployeeSalesPage({ store }: { store: Store }) {
           </table>
         )}
         <p className="small muted">
-          月末集計案件の売上は、管理表で入力した請求額（先方のデータ）を、その社員の稼働日数の割合で分けた金額です。
+          月末集計案件の売上は、受注案件一覧で入力した請求額（先方のデータ）を、その社員の稼働日数の割合で分けた金額です。
           請求が定額の複数台案件は、請求額が1台目の担当者に計上されます。
         </p>
       </div>

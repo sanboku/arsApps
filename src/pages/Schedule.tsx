@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Store } from '../store'
-import { LEAVE_LABEL, addDays, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
+import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { JobForm, MemoForm, Modal } from '../components'
 import { useCrumb } from '../crumb'
@@ -19,6 +19,9 @@ type Row =
   | { kind: 'company'; key: string; label: string; companyId: string; driverIds: string[] }
 
 /** 検索条件。driverId は ''=すべて / 'none'=担当者未定 / ID */
+/** カードに出すキャンセルの短い表示 */
+const CANCEL_SHORT: Record<string, string> = { cancel: '取消', cancelPickup: '積地取消', cancelDepart: '出発後取消' }
+
 type Search = { q: string; driverId: string; clientId: string; type: '' | 'single' | 'regular' | 'fixed' | 'memo'; from: string; to: string }
 const EMPTY_SEARCH: Search = { q: '', driverId: '', clientId: '', type: '', from: '', to: '' }
 
@@ -174,7 +177,7 @@ export default function Schedule({ store }: { store: Store }) {
       if (!src) return db
       // 定番案件適用中なら、新しい担当（支払先）に応じた支払額にする
       const moved = { ...repriceForDriver(db, src, driverId), date }
-      if (copy) return { ...db, jobs: [...db.jobs, { ...moved, id: uid(), done: undefined, seriesId: undefined, seriesType: undefined, seriesRule: undefined, seriesUntil: undefined, groupId: undefined, groupIndex: undefined }] }
+      if (copy) return { ...db, jobs: [...db.jobs, { ...moved, id: uid(), done: undefined, status: undefined, seriesId: undefined, seriesType: undefined, seriesRule: undefined, seriesUntil: undefined, groupId: undefined, groupIndex: undefined }] }
       return { ...db, jobs: db.jobs.map((j) => (j.id === jobId ? moved : j)) }
     })
 
@@ -190,7 +193,7 @@ export default function Schedule({ store }: { store: Store }) {
     const [kind, id] = key.split(':')
     if (kind === 'job') {
       const src = db.jobs.find((j) => j.id === id)
-      if (src && ((!copy && isClosed(db, src.date)) || isClosed(db, date))) return alert('締め済みの月の案件は移動・コピーできません。管理表で締めを解除してください。')
+      if (src && ((!copy && isClosed(db, src.date)) || isClosed(db, date))) return alert('締め済みの月の案件は移動・コピーできません。受注案件一覧で締めを解除してください。')
     }
     if (kind === 'leave') {
       if (!driverId) return alert('担当者未定の行には休暇を置けません。')
@@ -236,7 +239,7 @@ export default function Schedule({ store }: { store: Store }) {
     return (
       <div
         key={j.id}
-        className={`job ${j.groupId && hoverGroup === j.groupId ? 'linked' : ''} ${searchActive && !matchJob(j) ? 'dim' : ''} ${j.done ? 'done' : ''} ${span ? 'span' : ''} ${span && dayIdx(j.date) < 0 ? 'cont-left' : ''} ${span && dayIdx(jobEnd(j)) > days.length - 1 ? 'cont-right' : ''}`}
+        className={`job ${j.groupId && hoverGroup === j.groupId ? 'linked' : ''} ${searchActive && !matchJob(j) ? 'dim' : ''} ${jobStatus(j) === 'done' ? 'done' : ''} ${isCancelled(j) ? 'cancelled' : ''} ${span ? 'span' : ''} ${span && dayIdx(j.date) < 0 ? 'cont-left' : ''} ${span && dayIdx(jobEnd(j)) > days.length - 1 ? 'cont-right' : ''}`}
         draggable
         style={{
           background: bg,
@@ -261,16 +264,17 @@ export default function Schedule({ store }: { store: Store }) {
           e.stopPropagation()
           setForm({ initial: j, isNew: false })
         }}
-        title={[c?.name ?? '請求先未設定', time && `時間: ${time}`, routeText(j), j.note].filter(Boolean).join('\n')}
+        title={[c?.name ?? '請求先未設定', time && `時間: ${time}`, routeText(j), j.note, jobStatus(j) !== 'open' && `状態: ${JOB_STATUS[jobStatus(j)]}`, j.updatedBy && `最終更新: ${stampText(j)}`].filter(Boolean).join('\n')}
       >
         {showDriver && <span className="job-driver">{driverOf(j.driverId)?.displayName}</span>}
         {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && '🚚'}{gNo}/{group.length}</span>}
         {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務">📌</span> : <span className="job-icon" title="定期案件">🔁</span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
-        {j.monthlyId && <span className="badge icon-badge" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に管理表で入力）`}><MonthlyMark /></span>}
+        {j.monthlyId && <span className="badge icon-badge" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に受注案件一覧で入力）`}><MonthlyMark /></span>}
         {span && (j.days ?? 1) > 1 && <span className="badge" title={`${jobDateText(j)}（${j.days}日間）`}>{j.days}日</span>}
+        {isCancelled(j) && <span className="badge cancel-badge" title={JOB_STATUS[jobStatus(j)]}>{mode === 'week' ? CANCEL_SHORT[jobStatus(j)] : '取消'}</span>}
         <span className="job-text">{text}</span>
-        {j.done && <span className="job-done" title="完了">✓</span>}
+        {jobStatus(j) === 'done' && <span className="job-done" title="完了">✓</span>}
       </div>
     )
   }
@@ -289,7 +293,7 @@ export default function Schedule({ store }: { store: Store }) {
         e.stopPropagation()
         setMemoForm(m)
       }}
-      title={[m.time && `時間: ${m.time}`, m.text].filter(Boolean).join('\n')}
+      title={[m.time && `時間: ${m.time}`, m.text, m.updatedBy && `最終更新: ${stampText(m)}`].filter(Boolean).join('\n')}
     >
       {showDriver && m.driverId && <span className="job-driver">{driverOf(m.driverId)?.displayName}</span>}
       <span className="job-icon">📝</span>
@@ -323,7 +327,6 @@ export default function Schedule({ store }: { store: Store }) {
         </div>
         <div className="row">
           <button onClick={() => setForm({ initial: { date: defaultDate() }, isNew: true, tab: 'job' })}>＋ 案件・休暇登録</button>
-          <button className="secondary" onClick={() => setForm({ initial: { date: defaultDate() }, isNew: true, title: '固定業務登録（毎日固定の担当）', fixed: true })}>固定業務登録</button>
           <button className="secondary" onClick={() => setMemoForm({ date: defaultDate() })}>📝 メモ追加</button>
           <button className="secondary" onClick={() => setMemoListOpen(true)}>📋 メモ一覧（{db.memos.length}）</button>
           <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}>🔍 検索{searchActive ? `（${results.length}件）` : ''}</button>

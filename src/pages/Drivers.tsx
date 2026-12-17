@@ -57,7 +57,7 @@ function DriverForm({ store, initial, onClose }: { store: Store; initial: Driver
   const set = <K extends keyof Driver>(k: K, v: Driver[K]) => setD((x) => ({ ...x, [k]: v }))
   const exists = db.drivers.some((x) => x.id === d.id)
   return (
-    <Modal title={exists ? 'ドライバー編集' : 'ドライバー登録'} onClose={onClose}>
+    <Modal title={exists ? 'ドライバー編集' : 'ドライバー登録'} onClose={onClose} stamp={db.drivers.find((x) => x.id === d.id)}>
       <div className="form">
         <div className="grid2">
           <label className="field"><span>フルネーム *</span><input value={d.fullName} onChange={(e) => set('fullName', e.target.value)} /></label>

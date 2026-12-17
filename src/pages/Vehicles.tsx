@@ -41,7 +41,7 @@ function VehicleForm({ store, initial, onClose }: { store: Store; initial: Vehic
   const set = <K extends keyof Vehicle>(k: K, val: Vehicle[K]) => setV((x) => ({ ...x, [k]: val }))
   const exists = db.vehicles.some((x) => x.id === v.id)
   return (
-    <Modal title={exists ? '車両編集' : '車両登録'} onClose={onClose}>
+    <Modal title={exists ? '車両編集' : '車両登録'} onClose={onClose} stamp={db.vehicles.find((x) => x.id === v.id)}>
       <div className="form">
         <div className="grid2">
           <label className="field"><span>車名</span><input value={v.name} onChange={(e) => set('name', e.target.value)} /></label>

@@ -161,7 +161,7 @@ export default function Charts({ store }: { store: Store }) {
       <div className="card chart-card">
         <h3>月別・請求先別の売上</h3>
         {used.length === 0 ? (
-          <p className="muted">この年度の売上はまだありません。管理表で請求額を入力すると、ここに表示されます。</p>
+          <p className="muted">この年度の売上はまだありません。受注案件一覧で請求額を入力すると、ここに表示されます。</p>
         ) : (
           <>
             <div className="chart-picker" role="group" aria-label="表示する請求先">

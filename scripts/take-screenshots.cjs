@@ -111,6 +111,10 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await p.goto(`${URL}/#vehicles`)
   await p.waitForTimeout(300)
   await shot(p, 'vehicles.png')
+
+  await p.goto(`${URL}/#users`)
+  await p.waitForTimeout(300)
+  await shot(p, 'users.png')
   await b.close()
   console.log('docs/images を更新しました')
 })()

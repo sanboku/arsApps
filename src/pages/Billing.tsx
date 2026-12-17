@@ -1,23 +1,23 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { entryBill, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
-import type { Job, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
+import { JOB_STATUS, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { JobForm, Modal, NumInput, StopList } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
-/** 管理表（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
+/** 受注案件一覧（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
 export default function Ledger({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [clientFilter, setClientFilter] = useState('')
   const [payeeFilter, setPayeeFilter] = useState('')
-  const [doneFilter, setDoneFilter] = useState<'' | 'done' | 'open'>('')
+  const [doneFilter, setDoneFilter] = useState<'' | JobStatus | 'cancelAll'>('')
   const [editJob, setEditJob] = useState<Job | null>(null)
   const [entryFor, setEntryFor] = useState<{ caseId: string; driverId: string | null } | null>(null)
 
   const closed = isClosed(db, `${month}-01`)
-  // 管理表の1行＝1案件。月末集計案件のカードは行にせず、上の「月末集計案件」でまとめて扱う
+  // 受注案件一覧の1行＝1案件。月末集計案件のカードは行にせず、上の「月末集計案件」でまとめて扱う
   const { mrows, monthJobs } = monthSummary(db, month)
   const client = (j: Job) => db.clients.find((c) => c.id === j.clientId)
   const driver = (j: Job) => db.drivers.find((d) => d.id === j.driverId)
@@ -25,7 +25,7 @@ export default function Ledger({ store }: { store: Store }) {
   const jobs = monthJobs.filter((j) =>
     (!clientFilter || (j.clientId ?? 'none') === clientFilter) &&
     (!payeeFilter || (payee(j)?.key ?? 'none') === payeeFilter) &&
-    (!doneFilter || (doneFilter === 'done') === !!j.done))
+    (!doneFilter || (doneFilter === 'cancelAll' ? isCancelled(j) : jobStatus(j) === doneFilter)))
   const total = {
     bill: jobs.reduce((s, j) => s + j.billAmount, 0),
     pay: jobs.reduce((s, j) => s + j.payAmount, 0),
@@ -35,7 +35,7 @@ export default function Ledger({ store }: { store: Store }) {
   const unassigned = monthJobs.filter((j) => !j.driverId).length
   const noAmount = monthJobs.filter((j) => !j.billAmount).length
   const noClient = monthJobs.filter((j) => !j.clientId).length
-  const notDone = monthJobs.filter((j) => !j.done).length
+  const notDone = monthJobs.filter((j) => jobStatus(j) === 'open').length
   // 月末集計案件で、実績が未入力・未完了のもの（請求と、社員以外の支払）
   const monthlyOpen = mrows.reduce((n, r) => n + Number(!r.billEntry?.done) + r.drivers.filter((d) => d.payee?.kind !== 'self' && !d.entry?.done).length, 0)
   const billAll = monthJobs.reduce((s, j) => s + j.billAmount, 0) + mrows.reduce((s, r) => s + r.bill, 0)
@@ -62,7 +62,8 @@ export default function Ledger({ store }: { store: Store }) {
 
   const exportLedger = () => {
     const rows = jobs.map((j) => ({
-      状態: j.done ? '完了' : '未完了',
+      状態: JOB_STATUS[jobStatus(j)],
+      最終更新: stampText(j),
       日付: (j.days ?? 1) > 1 ? `${j.date}〜${jobEnd(j)}` : j.date,
       担当者: driver(j)?.displayName ?? '未定',
       所属: payee(j)?.kind === 'driver' ? '個人' : payee(j)?.short ?? '',
@@ -76,13 +77,13 @@ export default function Ledger({ store }: { store: Store }) {
       備考: j.note,
     }))
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '管理表')
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '受注案件一覧')
     const mSheet = mrows.flatMap((r) => [
       { 案件: r.c.name, 区分: '請求（先方データ）', 担当者: '', 稼働日数: r.days, 請求額: r.bill, 支払額: '', 状態: r.billEntry?.done ? '完了' : r.billEntry ? '入力中' : '未入力' },
       ...r.drivers.map((d) => ({ 案件: r.c.name, 区分: '支払（配送表）', 担当者: db.drivers.find((x) => x.id === d.driverId)?.displayName ?? '', 稼働日数: d.days, 請求額: '', 支払額: d.pay, 状態: d.entry?.done ? '完了' : d.entry ? '入力中' : '未入力' })),
     ])
     if (mSheet.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mSheet), '月末集計案件')
-    XLSX.writeFile(wb, `管理表_${month}.xlsx`)
+    XLSX.writeFile(wb, `受注案件一覧_${month}.xlsx`)
   }
 
   return (
@@ -118,14 +119,14 @@ export default function Ledger({ store }: { store: Store }) {
             </select>
             <select value={doneFilter} onChange={(e) => setDoneFilter(e.target.value as typeof doneFilter)}>
               <option value="">状態：すべて</option>
-              <option value="open">未完了のみ</option>
-              <option value="done">完了のみ</option>
+              {JOB_STATUS_KEYS.map((k) => <option key={k} value={k}>{JOB_STATUS[k]}のみ</option>)}
+              <option value="cancelAll">キャンセル（3種類すべて）</option>
             </select>
             <span className="spacer" />
-            {!closed && jobs.some((j) => !j.done) && (
+            {!closed && jobs.some((j) => jobStatus(j) === 'open') && (
               <button className="ghost" onClick={() => {
-                const ids = new Set(jobs.filter((j) => !j.done).map((j) => j.id))
-                if (confirm(`表示中の未完了 ${ids.size}件 をすべて「完了」にしますか？`)) update((db) => ({ ...db, jobs: db.jobs.map((j) => (ids.has(j.id) ? { ...j, done: true } : j)) }))
+                const ids = new Set(jobs.filter((j) => jobStatus(j) === 'open').map((j) => j.id))
+                if (confirm(`表示中の未完了 ${ids.size}件 をすべて「完了」にしますか？`)) update((db) => ({ ...db, jobs: db.jobs.map((j) => (ids.has(j.id) ? { ...j, status: 'done' as const } : j)) }))
               }}>表示中の未完了をすべて完了に</button>
             )}
             <button className="secondary" onClick={exportLedger}>Excel出力</button>
@@ -149,19 +150,20 @@ export default function Ledger({ store }: { store: Store }) {
               <thead>
                 <tr>
                   <th>状態</th><th>日付</th><th>担当者</th><th>所属</th><th>内容</th><th className="right">距離(km)</th><th className="right">立替金</th><th>請求先</th>
-                  <th className="right">請求額</th><th className="right">支払額</th><th className="right">利益率</th><th>備考</th>
+                  <th className="right">請求額</th><th className="right">支払額</th><th className="right">利益率</th><th>備考</th><th>最終更新</th>
                 </tr>
               </thead>
               <tbody>
                 {jobs.map((j) => {
                   const p = payee(j)
                   const warn = !j.driverId || !j.clientId || !j.billAmount
+                  const st = jobStatus(j)
                   return (
-                    <tr key={j.id} className={`${warn ? 'warn-row' : ''} ${j.done ? 'done-row' : ''}`}>
+                    <tr key={j.id} className={`${warn ? 'warn-row' : ''} ${st !== 'open' ? 'done-row' : ''}`}>
                       <td>
-                        <button className={`status-btn ${j.done ? 'on' : ''}`} disabled={closed} title="押すと完了／未完了が切り替わります" onClick={() => setJob(j.id, { done: !j.done })}>
-                          {j.done ? '✓ 完了' : '未完了'}
-                        </button>
+                        <select className={`status-sel s-${st}`} value={st} disabled={closed} title="状態を選びます" onChange={(e) => setJob(j.id, { status: e.target.value as JobStatus, done: undefined })}>
+                          {JOB_STATUS_KEYS.map((k) => <option key={k} value={k}>{k === 'done' ? '✓ ' : ''}{JOB_STATUS[k]}</option>)}
+                        </select>
                       </td>
                       <td className="nowrap">{jobDateText(j)}</td>
                       <td className="nowrap">{driver(j)?.displayName ?? <b className="danger">未定</b>}</td>
@@ -194,19 +196,21 @@ export default function Ledger({ store }: { store: Store }) {
                       <td className="right"><NumInput className="num" min={0} disabled={closed || !!j.piece} title={j.piece ? '個配は 数量×単価 で自動計算されます' : undefined} value={j.payAmount} onChange={(e) => setJob(j.id, { payAmount: +e.target.value })} /></td>
                       <td className="right nowrap">{rateText(j.billAmount, j.payAmount)}</td>
                       <td><input className="note-input" disabled={closed} value={j.note} onChange={(e) => setJob(j.id, { note: e.target.value })} /></td>
+                      <td className="stamp-cell" title={stampText(j) || undefined}>{j.updatedBy ? <>{j.updatedBy}<br />{fmtStamp(j.updatedAt)}</> : '—'}</td>
                     </tr>
                   )
                 })}
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={5}>合計（{jobs.length}件・完了 {jobs.filter((j) => j.done).length}件）</th>
+                  <th colSpan={5}>合計（{jobs.length}件・完了 {jobs.filter((j) => jobStatus(j) === 'done').length}件{jobs.some(isCancelled) && `・キャンセル ${jobs.filter(isCancelled).length}件`}）</th>
                   <th className="right">{total.distance.toLocaleString()}</th>
                   <th className="right">{yen(total.advance)}</th>
                   <th></th>
                   <th className="right">{yen(total.bill)}</th>
                   <th className="right">{yen(total.pay)}</th>
                   <th className="right">{rateText(total.bill, total.pay)}</th>
+                  <th></th>
                   <th></th>
                 </tr>
               </tfoot>
@@ -281,7 +285,7 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
   const exists = db.rates.some((x) => x.id === r.id)
   const options = payees.filter((p) => p.kind !== 'self' && !(p.key in r.payByPayee))
   return (
-    <Modal title={exists ? '定番案件の編集' : '定番案件の追加'} onClose={onClose} wide>
+    <Modal title={exists ? '定番案件の編集' : '定番案件の追加'} onClose={onClose} wide stamp={db.rates.find((x) => x.id === r.id)}>
       <div className="form">
         <div className="grid2">
           <label className="field"><span>名称 *（案件登録の一覧に出る名前）</span><input value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="例：A物流 羽田便、年末増便（A物流）" /></label>
@@ -374,7 +378,7 @@ function SettingsTab({ store }: { store: Store }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => update((db) => ({ ...db, settings: { ...db.settings, [k]: v } }))
   return (
     <div className="card form settings-form">
-      <p className="small muted">請求書・支払明細書の発行元として印字されます。</p>
+      <p className="small muted">請求書・支払明細書の発行元として印字されます。{s.updatedBy && <>（最終更新：{stampText(s)}）</>}</p>
       <div className="grid2">
         <label className="field"><span>会社名</span><input value={s.companyName} onChange={(e) => set('companyName', e.target.value)} /></label>
         <label className="field"><span>電話番号</span><input value={s.tel} onChange={(e) => set('tel', e.target.value)} /></label>
@@ -388,7 +392,7 @@ function SettingsTab({ store }: { store: Store }) {
   )
 }
 
-/** 管理表の上部：月末集計案件ごとに、請求（先方データ）1行と、ドライバーごとの支払（配送表）を表示 */
+/** 受注案件一覧の上部：月末集計案件ごとに、請求（先方データ）1行と、ドライバーごとの支払（配送表）を表示 */
 function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRow[]; onEdit: (caseId: string, driverId: string | null) => void }) {
   const status = (e?: MonthlyEntry) => (e?.done ? <span className="status-btn on">✓ 完了</span> : e ? <span className="status-btn mid">入力中</span> : <span className="status-btn">未入力</span>)
   const qtyText = (c: MonthlyCase, e?: MonthlyEntry) =>
@@ -468,7 +472,7 @@ function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
     onClose()
   }
   return (
-    <Modal title={`${c.name}：${isBill ? '請求（先方のデータ）' : `支払（${dr?.displayName}さんの配送表）`}`} onClose={onClose}>
+    <Modal title={`${c.name}：${isBill ? '請求（先方のデータ）' : `支払（${dr?.displayName}さんの配送表）`}`} onClose={onClose} stamp={existing}>
       <div className="form">
         <p className="small muted">
           {month.replace('-', '年')}月・稼働 {days}日（予定表のカードの数）。
@@ -514,7 +518,7 @@ function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
     <div className="card">
       <div className="row">
         <p className="small muted spacer">
-          毎日ある固定案件のうち、月末に配送表の数量でまとめて精算するものを登録します。予定表のカードで「単価・精算方法」にこの案件を選ぶと（「この日以降すべて」で一度に設定できます）、カードは管理表の1行ずつには出ず、管理表の上部にまとめて表示されます。
+          毎日ある固定案件のうち、月末に配送表の数量でまとめて精算するものを登録します。予定表のカードで「単価・精算方法」にこの案件を選ぶと（「この日以降すべて」で一度に設定できます）、カードは受注案件一覧の1行ずつには出ず、受注案件一覧の上部にまとめて表示されます。
         </p>
         <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, note: '', items: [{ id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 月末集計案件を追加</button>
       </div>
@@ -545,7 +549,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
   const setItem = (id: string, patch: Partial<MonthlyItem>) => setC({ ...c, items: c.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) })
   const payeeLabel = (p: Payee) => (p.kind === 'driver' ? `${p.short}（個人）` : p.short)
   return (
-    <Modal title={exists ? '月末集計案件の編集' : '月末集計案件の追加'} onClose={onClose} wide>
+    <Modal title={exists ? '月末集計案件の編集' : '月末集計案件の追加'} onClose={onClose} wide stamp={db.monthlyCases.find((x) => x.id === c.id)}>
       <div className="form">
         <div className="grid3">
           <label className="field"><span>案件名 *</span><input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} placeholder="例：たのめーる配送便" /></label>
@@ -592,7 +596,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
           </table>
           <button type="button" className="link" onClick={() => setC({ ...c, items: [...c.items, { id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 品目を追加</button>
         </div>
-        <p className="small muted">単価を変えると、この案件の金額は新しい単価で計算し直されます（作成済みの帳票の金額はそのままです。必要なら帳票の「管理表から作り直す」で更新します）。</p>
+        <p className="small muted">単価を変えると、この案件の金額は新しい単価で計算し直されます（作成済みの帳票の金額はそのままです。必要なら帳票の「受注案件一覧から作り直す」で更新します）。</p>
         <div className="actions">
           {exists && (
             <button className="danger-btn" onClick={() => {
