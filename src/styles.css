@@ -481,8 +481,13 @@ tr.row-off td { color: #b3b8cf; }
 .doc-lines td input { border-bottom: none; }
 .doc-lines textarea.line-text { border: none; resize: none; overflow: hidden; field-sizing: content; min-height: 1.45em; line-height: 1.45; display: block; }
 .doc-lines .line-text-print { white-space: pre-wrap; }
-.doc-lines .c-date { width: 27mm; }
-.doc-lines .c-amt { width: 25mm; }
+.doc-lines .c-date { width: 26mm; }
+.doc-lines .c-amt { width: 21mm; }
+.doc-lines .c-qty { width: 14mm; }
+.doc-lines .c-unit { width: 10mm; text-align: center; }
+.doc-lines .c-price { width: 18mm; }
+.doc-lines input.unit-input { text-align: center; }
+.doc-lines input.amt:disabled { background: none; color: inherit; opacity: 1; cursor: default; }
 .doc-lines .c-del { width: 8mm; border: none; background: none; }
 .doc-lines td.no-print { border: none; }
 .doc-lines input.amt { text-align: right; }

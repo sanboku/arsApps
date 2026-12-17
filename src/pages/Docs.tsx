@@ -2,14 +2,16 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
-import { monthSummary, type SumRow } from '../billing'
-import DocEditor, { SEND_STATUSES, buildDoc, partyTotal, withRecipient } from './DocEditor'
+import { monthSummary, payeeList, type SumRow } from '../billing'
+import { Modal } from '../components'
+import DocEditor, { SEND_STATUSES, buildDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
 /** 帳票：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
 export default function Docs({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [openDoc, setOpenDoc] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   const closed = isClosed(db, `${month}-01`)
   const { byClient, byPayee } = monthSummary(db, month)
   const docs = db.docs.filter((d) => d.month === month)
@@ -20,14 +22,17 @@ export default function Docs({ store }: { store: Store }) {
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {closed ? <span className="badge-closed">🔒 締め済み</span> : <span className="small muted">締め前</span>}
         <span className="small muted">作成 {docs.length}件・送付済み {sent}件</span>
+        <span className="spacer" />
+        <button onClick={() => setCreating(true)}>＋ 新規作成</button>
       </div>
+      {creating && <NewDocForm store={store} month={month} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenDoc(id) }} />}
       <DocLists store={store} month={month} closed={closed} onOpen={setOpenDoc} byClient={byClient} byPayee={byPayee} />
       {openDoc && db.docs.find((d) => d.id === openDoc) && (
         <DocEditor
           doc={withRecipient(db, db.docs.find((d) => d.id === openDoc)!)}
           settings={db.settings}
           onChange={(doc) => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? doc : d)) }))}
-          onRegenerate={() => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id, sendStatus: d.sendStatus, sentAt: d.sentAt } : d)) }))}
+          onRegenerate={db.docs.find((d) => d.id === openDoc)!.manual ? undefined : () => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id, sendStatus: d.sendStatus, sentAt: d.sentAt } : d)) }))}
           onClose={() => setOpenDoc(null)}
         />
       )}
@@ -45,13 +50,12 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
   byPayee: SumRow[]
 }) {
   const { db, update } = store
-  const docOf = (kind: BillingDoc['kind'], key: string) => db.docs.find((d) => d.month === month && d.kind === kind && d.partyKey === key)
+  const docOf = (kind: BillingDoc['kind'], key: string) => db.docs.find((d) => d.month === month && d.kind === kind && d.partyKey === key && !d.manual)
   /** 帳票を開く（なければ受注案件一覧から作成） */
   const open = (kind: BillingDoc['kind'], key: string) => {
     const existing = docOf(kind, key)
     if (existing) return onOpen(existing.id)
-    const seq = db.docs.filter((d) => d.month === month && d.kind === kind).length + 1
-    const doc = buildDoc(db, month, kind, key, `${month.replace('-', '')}-${kind === 'invoice' ? 'S' : 'P'}${String(seq).padStart(3, '0')}`)
+    const doc = buildDoc(db, month, kind, key, nextDocNumber(db, month, kind))
     update((db) => ({ ...db, docs: [...db.docs, doc] }))
     onOpen(doc.id)
   }
@@ -111,7 +115,94 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
         {section('payment', byPayee)}
         <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
       </div>
+      <ManualDocs store={store} month={month} onOpen={onOpen} />
     </>
   )
 }
 
+
+/** 「＋ 新規作成」で作った帳票の一覧（受注案件一覧とは連動しない） */
+function ManualDocs({ store, month, onOpen }: { store: Store; month: string; onOpen: (id: string) => void }) {
+  const { db, update } = store
+  const list = db.docs.filter((d) => d.month === month && d.manual)
+  if (!list.length) return null
+  return (
+    <div className="card">
+      <h3>新規作成した帳票</h3>
+      <table>
+        <thead><tr><th>種類</th><th>番号</th><th>宛先</th><th className="right">金額（税抜）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>
+        <tbody>
+          {list.map((d) => {
+            const to = withRecipient(db, d)
+            return (
+              <tr key={d.id}>
+                <td>{d.kind === 'invoice' ? '請求書' : '支払明細書'}</td>
+                <td>{d.number}</td>
+                <td>{to.toName || <span className="muted">（宛先なし）</span>}</td>
+                <td className="right">{yen(d.lines.reduce((s, l) => s + (l.amount || 0), 0))}</td>
+                <td>
+                  <select className={`send-${d.sendStatus ?? '未送付'}`} value={d.sendStatus ?? '未送付'} onChange={(e) => {
+                    const v = e.target.value as SendStatus
+                    update((db) => ({ ...db, docs: db.docs.map((x) => (x.id === d.id ? { ...x, sendStatus: v, sentAt: v === '送付済み' ? today() : x.sentAt } : x)) }))
+                  }}>
+                    {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
+                  </select>
+                  {d.sendStatus === '送付済み' && d.sentAt && <div className="small muted">{fmtMD(d.sentAt)} 送付</div>}
+                </td>
+                <td className="small muted">{stampText(d) || '—'}</td>
+                <td className="nowrap">
+                  <button className="small" onClick={() => onOpen(d.id)}>編集</button>{' '}
+                  <button className="ghost small" onClick={() => confirm(`${d.number} を削除しますか？`) && update((db) => ({ ...db, docs: db.docs.filter((x) => x.id !== d.id) }))}>削除</button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** 新規作成：種類と宛先（請求先・ドライバー管理に登録済みのもの）を選んで、白紙の帳票を作る */
+function NewDocForm({ store, month, onClose, onCreated }: { store: Store; month: string; onClose: () => void; onCreated: (id: string) => void }) {
+  const { db, update } = store
+  const [kind, setKind] = useState<BillingDoc['kind']>('invoice')
+  const [key, setKey] = useState('')
+  const [m, setM] = useState(month)
+  const parties = kind === 'invoice'
+    ? db.clients.map((c) => ({ key: `client:${c.id}`, label: c.officialName ? `${c.name}（${c.officialName}）` : c.name }))
+    : payeeList(db).filter((p) => p.kind !== 'self').map((p) => ({ key: p.key, label: p.officialName ? `${p.short}（${p.officialName}）` : p.short }))
+  const create = () => {
+    if (!key) return alert('宛先を選んでください')
+    const doc = { ...buildDoc(db, m, kind, key, nextDocNumber(db, m, kind)), lines: [{ date: '', text: '', amount: 0 }], manual: true, sourceTotal: undefined }
+    update((db) => ({ ...db, docs: [...db.docs, doc] }))
+    onCreated(doc.id)
+  }
+  return (
+    <Modal title="帳票の新規作成" onClose={onClose}>
+      <div className="form">
+        <p className="small muted">受注案件一覧とは別に、白紙の帳票を作ります（例：スポットの追加請求、案件以外の請求など）。明細は作成後の画面で入力します。</p>
+        <label className="field"><span>種類</span>
+          <select value={kind} onChange={(e) => { setKind(e.target.value as BillingDoc['kind']); setKey('') }}>
+            <option value="invoice">請求書</option>
+            <option value="payment">支払明細書</option>
+          </select>
+        </label>
+        <label className="field"><span>宛先（{kind === 'invoice' ? '請求先' : 'ドライバー管理'}に登録済みのものから選びます）</span>
+          <select value={key} onChange={(e) => setKey(e.target.value)}>
+            <option value="">選んでください</option>
+            {parties.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>対象の月（番号・請求日の初期値に使います）</span>
+          <input type="month" value={m} onChange={(e) => e.target.value && setM(e.target.value)} />
+        </label>
+        <div className="row">
+          <span className="spacer" />
+          <button className="ghost" onClick={onClose}>やめる</button>
+          <button onClick={create}>作成して編集</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

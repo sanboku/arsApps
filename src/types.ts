@@ -178,6 +178,9 @@ export interface Rate extends Stamped {
 export interface DocLine {
   date: string
   text: string
+  qty?: number // 数量（数量と単価があれば 金額＝数量×単価）
+  unit?: string // 単位（回・件・個 など）
+  price?: number // 単価（税抜）
   advance?: number // 立替金（税込）
   amount: number // 金額（税抜）
 }
@@ -197,6 +200,8 @@ export interface BillingDoc extends Stamped {
   lines: DocLine[]
   note: string
   edited: boolean
+  /** 帳票作成画面の「新規作成」で作った帳票（受注案件一覧とは連動しない） */
+  manual?: boolean
   /** 消費税を計算しない（免税の個人ドライバーへの支払など） */
   noTax?: boolean
   /** 作成時の受注案件一覧の合計（金額＋立替金）。受注案件一覧がその後変わったかの判定に使う */

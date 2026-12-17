@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
-import { addDays, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid } from '../store'
+import { addDays, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
@@ -33,7 +33,7 @@ export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], pa
         continue
       }
       const before = lines.length
-      for (const it of r.c.items) if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}　${e.qty[it.id].toLocaleString()}${it.unit} × @${it.billUnit.toLocaleString()}`, amount: e.qty[it.id] * it.billUnit })
+      for (const it of r.c.items) if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}`, qty: e.qty[it.id], unit: it.unit, price: it.billUnit, amount: e.qty[it.id] * it.billUnit })
       if (e.adjust) lines.push({ date, text: `${r.c.name} 調整${e.note ? `（${e.note}）` : ''}`, amount: e.adjust })
       if (lines.length === before) lines.push({ date, text: r.c.name, amount: 0 })
     } else {
@@ -48,7 +48,7 @@ export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], pa
         }
         for (const it of r.c.items) {
           const u = itemPayUnit(db, it, d.driverId)
-          if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}　${e.qty[it.id].toLocaleString()}${it.unit} × @${u.toLocaleString()}（稼働${d.days}日）${who}`, amount: e.qty[it.id] * u })
+          if (e.qty[it.id]) lines.push({ date, text: `${r.c.name} ${it.name}（稼働${d.days}日）${who}`, qty: e.qty[it.id], unit: it.unit, price: u, amount: e.qty[it.id] * u })
         }
         if (e.adjust) lines.push({ date, text: `${r.c.name} 調整${e.note ? `（${e.note}）` : ''}${who}`, amount: e.adjust })
         if (entryPay(db, r.c, e, d.driverId) === 0 && !e.adjust) lines.push({ date, text: `${r.c.name}（稼働${d.days}日）${who}`, amount: 0 })
@@ -118,11 +118,11 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     if (j.piece) {
       const qty = g.reduce((s, x) => s + (x.piece?.qty ?? 0), 0)
       const worked = g.filter((x) => (x.piece?.qty ?? 0) > 0).length // 数量が入っている日だけ数える
-      const days = g.length > 1 ? `${worked}日 計` : ''
-      return { date, text: `${routeText(j)}　${days}${pieceText({ ...j.piece, qty }, unitOf(j))}${kmText}${whoOf(j)}`, advance, amount }
+      const days = g.length > 1 ? `（${worked}日稼働）` : ''
+      return { date, text: `${routeText(j)}${days}${kmText}${whoOf(j)}`, qty, unit: j.piece.unit, price: unitOf(j), advance, amount }
     }
-    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, advance, amount }
-    return { date, text: `${routeText(j)}${caseText(j)}　${g.length}回 × @${amountOf(j).toLocaleString()}${kmText}${whoOf(j)}`, advance, amount }
+    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: 1, unit: '件', price: amount, advance, amount }
+    return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: g.length, unit: '回', price: amountOf(j), advance, amount }
   })
   lines.unshift(...monthlyLines(db, month, kind, partyKey))
   return {
@@ -145,8 +145,17 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   }
 }
 
+/** 次の帳票番号（例：202612-S004）。その月・種類の番号の最大＋1 */
+export function nextDocNumber(db: DB, month: string, kind: BillingDoc['kind']) {
+  const prefix = `${month.replace('-', '')}-${kind === 'invoice' ? 'S' : 'P'}`
+  const max = db.docs.filter((d) => d.number.startsWith(prefix)).reduce((m, d) => Math.max(m, parseInt(d.number.slice(prefix.length), 10) || 0), 0)
+  return `${prefix}${String(max + 1).padStart(3, '0')}`
+}
 /** 入金期日・お支払予定日の初期値（翌月末） */
 const defaultDue = (month: string) => monthDays(addDays(monthDays(`${month}-01`).at(-1)!, 1)).at(-1)!
+/** 数量と単価が両方入っている行（金額は自動計算） */
+const autoAmount = (l: DocLine) => l.qty !== undefined && l.price !== undefined
+const numOrUndef = (v: string) => (v === '' ? undefined : +v)
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`
 
 /** 合計。立替金は税込の実費なので消費税の対象外として最後に足す */
@@ -197,7 +206,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
   doc: BillingDoc
   settings: Settings
   onChange: (doc: BillingDoc) => void
-  onRegenerate: () => void
+  onRegenerate?: () => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -205,7 +214,13 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
     return () => document.body.classList.remove('doc-open')
   }, [])
   const set = <K extends keyof BillingDoc>(k: K, v: BillingDoc[K]) => onChange({ ...doc, [k]: v, edited: true })
-  const setLine = (i: number, patch: Partial<DocLine>) => set('lines', doc.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
+  /** 行の変更。数量と単価が両方入っていれば、金額は 数量×単価 で自動計算 */
+  const setLine = (i: number, patch: Partial<DocLine>) =>
+    set('lines', doc.lines.map((l, j) => {
+      if (j !== i) return l
+      const n = { ...l, ...patch }
+      return autoAmount(n) ? { ...n, amount: Math.round(n.qty! * n.price!) } : n
+    }))
   const { subtotal, tax, advance, advanceTax, total } = docTotals(doc, settings.taxRate)
   const isInvoice = doc.kind === 'invoice'
   const due = doc.dueDate ?? defaultDue(doc.month)
@@ -220,19 +235,19 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
       [doc.toAddress, '', `${isInvoice ? '請求日' : '発行日'} ${ymdJa(doc.issueDate)}`],
       ['', '', `${isInvoice ? '入金期日' : 'お支払予定日'} ${ymdJa(due)}`],
       [],
-      ['日付', '内容', '立替金（税込）', '金額（税抜）'],
-      ...doc.lines.map((l) => [l.date, l.text, l.advance || '', l.amount]),
+      ['日付', '摘要', '数量', '単位', '単価', '立替金（税込）', '金額（税抜）'],
+      ...doc.lines.map((l) => [l.date, l.text, l.qty ?? '', l.unit ?? '', l.price ?? '', l.advance || '', l.amount]),
       [],
-      ['', '小計（税抜）', '', subtotal],
-      ['', doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`, '', tax],
-      ['', '立替金（税込）', '', advance],
-      ...(advance ? [['', `　うち消費税相当額（${settings.taxRate}%）`, '', advanceTax]] : []),
-      ['', '合計', '', total],
+      ['', '小計（税抜）', '', '', '', '', subtotal],
+      ['', doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`, '', '', '', '', tax],
+      ['', '立替金（税込）', '', '', '', '', advance],
+      ...(advance ? [['', `　うち消費税相当額（${settings.taxRate}%）`, '', '', '', '', advanceTax]] : []),
+      ['', '合計', '', '', '', '', total],
       [],
       ['備考', doc.note],
     ]
     const ws = XLSX.utils.aoa_to_sheet(aoa)
-    ws['!cols'] = [{ wch: 16 }, { wch: 50 }, { wch: 14 }, { wch: 14 }]
+    ws['!cols'] = [{ wch: 14 }, { wch: 44 }, { wch: 8 }, { wch: 6 }, { wch: 10 }, { wch: 14 }, { wch: 14 }]
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, TITLE[doc.kind])
     XLSX.writeFile(wb, `${fileName}.xlsx`)
@@ -262,7 +277,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
           </select>
         </label>
         <label className="inline small"><input type="checkbox" checked={!!doc.noTax} onChange={(e) => set('noTax', e.target.checked)} />消費税なし</label>
-        <button className="ghost" onClick={() => { if (confirm('受注案件一覧の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>受注案件一覧から作り直す</button>
+        {onRegenerate && <button className="ghost" onClick={() => { if (confirm('受注案件一覧の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>受注案件一覧から作り直す</button>}
         <button className="secondary" onClick={exportExcel}>Excel出力</button>
         <button onClick={print}>印刷・PDF保存</button>
       </div>
@@ -336,7 +351,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
         </div>
 
         <table className="doc-lines">
-          <thead><tr><th className="c-date">日付</th><th>摘要</th><th className="c-amt">立替金（税込）</th><th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
+          <thead><tr><th className="c-date">日付</th><th>摘要</th><th className="c-qty">数量</th><th className="c-unit">単位</th><th className="c-price">単価</th><th className="c-amt">立替金（税込）</th><th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
           <tbody>
             {doc.lines.map((l, i) => (
               <tr key={i}>
@@ -347,18 +362,30 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
                   <span className="print-only line-text-print">{l.text}</span>
                 </td>
                 <td>
+                  <NumInput className="amt no-print" value={l.qty ?? ''} onChange={(e) => setLine(i, { qty: numOrUndef(e.target.value) })} />
+                  <span className="print-only amt">{l.qty !== undefined ? l.qty.toLocaleString() : ''}</span>
+                </td>
+                <td className="c-unit">
+                  <input className="no-print unit-input" value={l.unit ?? ''} onChange={(e) => setLine(i, { unit: e.target.value || undefined })} />
+                  <span className="print-only">{l.unit ?? ''}</span>
+                </td>
+                <td>
+                  <NumInput className="amt no-print" value={l.price ?? ''} onChange={(e) => setLine(i, { price: numOrUndef(e.target.value) })} />
+                  <span className="print-only amt">{l.price !== undefined ? l.price.toLocaleString() : ''}</span>
+                </td>
+                <td>
                   <NumInput className="amt no-print" value={l.advance || ''} onChange={(e) => setLine(i, { advance: +e.target.value })} />
                   <span className="print-only amt">{l.advance ? l.advance.toLocaleString() : ''}</span>
                 </td>
                 <td>
-                  <NumInput className="amt no-print" value={l.amount} onChange={(e) => setLine(i, { amount: +e.target.value })} />
+                  <NumInput className="amt no-print" value={l.amount} disabled={autoAmount(l)} title={autoAmount(l) ? '数量×単価で自動計算されます（直接入れるときは数量か単価を空欄に）' : undefined} onChange={(e) => setLine(i, { amount: +e.target.value })} />
                   <span className="print-only amt">{l.amount.toLocaleString()}</span>
                 </td>
                 <td className="no-print"><button className="ghost small" title="この行を削除" onClick={() => set('lines', doc.lines.filter((_, j) => j !== i))}>×</button></td>
               </tr>
             ))}
             {Array.from({ length: blankRows }, (_, i) => (
-              <tr key={`blank-${i}`} className="blank"><td /><td /><td /><td /><td className="no-print" /></tr>
+              <tr key={`blank-${i}`} className="blank"><td /><td /><td /><td /><td /><td /><td /><td className="no-print" /></tr>
             ))}
           </tbody>
         </table>
