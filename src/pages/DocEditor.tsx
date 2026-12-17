@@ -67,8 +67,8 @@ export const partyTotal = (db: DB, month: string, kind: BillingDoc['kind'], part
  * 受注案件一覧（その月の案件）から帳票を作る。
  * 固定業務・定期案件（同じシリーズで金額が同じもの）は「期間・回数 × 単価」の1行にまとめる。
  */
-export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string, number: string): BillingDoc {
-  const jobs = partyJobs(db, month, kind, partyKey)
+/** 帳票の宛名（請求先・ドライバー管理の登録内容から求める。帳票では編集しない） */
+export function recipientOf(db: DB, kind: BillingDoc['kind'], partyKey: string) {
   let to = { name: '', honorific: '御中', zip: '', address: '' }
   if (kind === 'invoice') {
     const c = db.clients.find((x) => `client:${x.id}` === partyKey)
@@ -79,6 +79,17 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const p = d ? payeeOf(db, d.id) : null
     if (p) to = { name: p.officialName ?? p.short, honorific: p.honorific ?? '様', zip: p.zip ?? '', address: p.address ?? '' }
   }
+  return to
+}
+/** 帳票に、いま登録されている宛名を入れる */
+export const withRecipient = (db: DB, doc: BillingDoc): BillingDoc => {
+  const to = recipientOf(db, doc.kind, doc.partyKey)
+  return { ...doc, toName: to.name, honorific: to.honorific, toZip: to.zip, toAddress: to.address }
+}
+
+export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string, number: string): BillingDoc {
+  const jobs = partyJobs(db, month, kind, partyKey)
+  const to = recipientOf(db, kind, partyKey)
   const amountOf = (j: Job) => (kind === 'invoice' ? j.billAmount : j.payAmount)
   // 会社あての支払明細は、どのドライバーの分か分かるように名前を付ける
   const whoOf = (j: Job) => (kind === 'payment' && partyKey.startsWith('company:') ? ` ／ ${db.drivers.find((d) => d.id === j.driverId)?.displayName ?? ''}` : '')
@@ -251,12 +262,16 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
         </div>
         <div className="doc-parties">
           <div className="doc-to">
-            <div className="doc-zip">〒<input value={doc.toZip} onChange={(e) => set('toZip', e.target.value)} /></div>
-            <input className="doc-addr" value={doc.toAddress} onChange={(e) => set('toAddress', e.target.value)} placeholder="住所" />
-            <div className="doc-toname">
-              <input value={doc.toName} onChange={(e) => set('toName', e.target.value)} />
-              <input className="doc-hon" value={doc.honorific} onChange={(e) => set('honorific', e.target.value)} />
+            {/* 宛名は帳票では変えない（請求先・ドライバー管理の登録内容をそのまま使う） */}
+            <div className="doc-to-fixed" title={`宛名は「${isInvoice ? '請求先' : 'ドライバー管理'}」の画面で変更します`}>
+              <div className="doc-zip">{doc.toZip && `〒${doc.toZip}`}</div>
+              <div className="doc-addr">{doc.toAddress}</div>
+              <div className="doc-toname">
+                <span className="doc-name">{doc.toName}</span>
+                <span className="doc-hon">{doc.honorific}</span>
+              </div>
             </div>
+            <p className="doc-to-hint no-print">宛名（会社名・敬称・住所）は帳票では変えられません。<a href={isInvoice ? '#clients' : '#drivers'}>「{isInvoice ? '請求先' : 'ドライバー管理'}」の画面</a>で変更すると、ここにも反映されます。</p>
             <p>{isInvoice ? '下記のとおりご請求申し上げます。' : '下記のとおりお支払いいたします。'}</p>
             <div className="doc-total-box">
               <span>{isInvoice ? 'ご請求金額' : 'お支払金額'}（税込）</span>

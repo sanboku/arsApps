@@ -10,7 +10,7 @@ const TILES = [
   { key: 'docs', title: '帳票作成', desc: '請求書・支払明細書・PDF' },
   { key: 'employee', title: '社員売上', desc: '自社正社員ごとの売上と推移' },
   { key: 'charts', title: 'グラフ', desc: '請求先ごとの売上（7月始まりの年度）' },
-  { key: 'drivers', title: 'ドライバー', desc: '登録・連絡先・表示順' },
+  { key: 'drivers', title: 'ドライバー管理', desc: '登録・連絡先・表示順' },
   { key: 'clients', title: '請求先', desc: '略称・正式名称・カードの色' },
   { key: 'vehicles', title: '車両管理', desc: '車検・修理・貸出' },
   { key: 'settings', title: '自社情報', desc: '帳票の発行元・振込先' },

@@ -179,7 +179,7 @@ function RowOrderEditor({ store }: { store: Store }) {
   return (
     <section className="card">
       <h3>予定表の表示順</h3>
-      <p className="muted small">▲▼で予定表の行の順番を変えられます。委託会社の中のドライバーの順番も変更できます。</p>
+      <p className="muted small">▲▼で予定表の行の順番を変えられます（予定表でドライバー名をドラッグしても入れ替えられます）。委託会社の中のドライバーの順番も変更できます。</p>
       <ol className="order-list">
         {keys.map((k, i) => (
           <li key={k}>

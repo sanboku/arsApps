@@ -23,7 +23,7 @@ const PAGES = {
   docs: { label: '帳票作成', C: Docs },
   employee: { label: '社員売上', C: EmployeeSalesPage },
   charts: { label: 'グラフ', C: Charts },
-  drivers: { label: 'ドライバー', C: Drivers },
+  drivers: { label: 'ドライバー管理', C: Drivers },
   clients: { label: '請求先', C: Clients },
   vehicles: { label: '車両管理', C: Vehicles },
   settings: { label: '自社情報', C: SettingsPage },

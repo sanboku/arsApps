@@ -46,6 +46,23 @@ export default function Schedule({ store }: { store: Store }) {
   const [memoListOpen, setMemoListOpen] = useState(false)
   const [pick, setPick] = useState<{ key: string; date: string; label: string; driverIds: string[]; copy: boolean } | null>(null)
   const [overKey, setOverKey] = useState('')
+  /** ドライバー名のドラッグで行を並べ替える（rowDrag＝つかんでいる行、rowOver＝落とす位置） */
+  const [rowDrag, setRowDrag] = useState('')
+  const [rowOver, setRowOver] = useState<{ key: string; after: boolean } | null>(null)
+  const rowKeyOf = (row: Row) => (row.kind === 'driver' ? `d:${row.driverId}` : row.kind === 'company' ? `c:${row.companyId}` : '')
+  const dropRow = (target: string, after: boolean) => {
+    const from = rowDrag
+    setRowDrag('')
+    setRowOver(null)
+    if (!from || from === target) return
+    update((db) => {
+      const keys = orderedRowKeys(db).filter((k) => k !== from)
+      const i = keys.indexOf(target)
+      if (i < 0) return db
+      keys.splice(after ? i + 1 : i, 0, from)
+      return { ...db, rowOrder: keys }
+    })
+  }
   const [hoverGroup, setHoverGroup] = useState<string | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -331,10 +348,10 @@ export default function Schedule({ store }: { store: Store }) {
           <button className="secondary" onClick={() => setMemoListOpen(true)}>📋 メモ一覧（{db.memos.length}）</button>
           <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}>🔍 検索{searchActive ? `（${results.length}件）` : ''}</button>
           <label className="inline small"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示ドライバーも表示</label>
-          <a className="small" href="#drivers" title="ドライバー管理画面の「予定表の表示順」で変更します">↕ 表示順を変更</a>
+          <a className="small" href="#drivers" title="委託会社の中のドライバーの順番は、ドライバー管理画面の「予定表の表示順」で変更します">↕ 表示順の詳細設定</a>
         </div>
       </div>
-      <p className="muted small">カードをドラッグで日付・担当を変更（Ctrl/Option を押しながらでコピー）。各ドライバーは上段＝AM・下段＝PM（時間未設定はAM）。空きマスかドライバー名の「＋」で案件・休暇（通常休暇／希望休）を登録。日付をクリックでその日の一覧。</p>
+      <p className="muted small">カードをドラッグで日付・担当を変更（Ctrl/Option を押しながらでコピー）。ドライバー名（⠿）をドラッグすると行の順番を入れ替えられます。各ドライバーは上段＝AM・下段＝PM（時間未設定はAM）。空きマスかドライバー名の「＋」で案件・休暇（通常休暇／希望休）を登録。日付をクリックでその日の一覧。</p>
 
       {searchOpen && (
         <div className="card search-panel">
@@ -426,10 +443,36 @@ export default function Schedule({ store }: { store: Store }) {
           <tbody>
             {rows.map((row) =>
               (['am', 'pm'] as const).map((half) => (
-                <tr key={`${row.key}_${half}`} className={`${half} ${row.kind === 'none' ? 'row-none' : row.kind === 'company' ? 'row-company' : ''}`}>
+                <tr key={`${row.key}_${half}`} className={`${half} ${row.kind === 'none' ? 'row-none' : row.kind === 'company' ? 'row-company' : ''} ${rowOver && rowOver.key === rowKeyOf(row) ? (rowOver.after ? (half === 'pm' ? 'drop-after' : '') : half === 'am' ? 'drop-before' : '') : ''}`}>
                   {half === 'am' && (
-                    <th className="sticky" rowSpan={2} title={row.kind === 'company' ? `${row.label}（${row.driverIds.length}名）` : row.label}>
+                    <th
+                      className={`sticky ${row.kind !== 'none' ? 'row-movable' : ''} ${rowDrag === rowKeyOf(row) ? 'row-dragging' : ''} ${rowOver?.key === rowKeyOf(row) ? (rowOver.after ? 'row-drop-after' : 'row-drop-before') : ''}`}
+                      rowSpan={2}
+                      title={`${row.kind === 'company' ? `${row.label}（${row.driverIds.length}名）` : row.label}${row.kind !== 'none' ? '\nドラッグで行の順番を入れ替え' : ''}`}
+                      draggable={row.kind !== 'none'}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', `row:${rowKeyOf(row)}`)
+                        e.dataTransfer.effectAllowed = 'move'
+                        setRowDrag(rowKeyOf(row))
+                      }}
+                      onDragEnd={() => { setRowDrag(''); setRowOver(null) }}
+                      onDragOver={(e) => {
+                        if (!rowDrag || row.kind === 'none') return
+                        e.preventDefault()
+                        const r = e.currentTarget.getBoundingClientRect()
+                        const after = e.clientY > r.top + r.height / 2
+                        const key = rowKeyOf(row)
+                        if (rowOver?.key !== key || rowOver.after !== after) setRowOver({ key, after })
+                      }}
+                      onDrop={(e) => {
+                        if (!rowDrag || row.kind === 'none') return
+                        e.preventDefault()
+                        const r = e.currentTarget.getBoundingClientRect()
+                        dropRow(rowKeyOf(row), e.clientY > r.top + r.height / 2)
+                      }}
+                    >
                       <div className="row-head">
+                        {row.kind !== 'none' && <span className="row-grip" aria-hidden>⠿</span>}
                         <span className="row-name">{row.label}</span>
                         <button
                           className="add-btn"
@@ -462,10 +505,20 @@ export default function Schedule({ store }: { store: Store }) {
                         className={`${leaveCls} ${overKey === k ? 'over' : ''} ${d === today() ? 'today-col' : ''}`}
                         onDragOver={(e) => {
                           e.preventDefault()
+                          if (rowDrag) {
+                            // 行の並べ替え中：AMの段なら上、PMの段なら下に入れる
+                            if (row.kind !== 'none' && (rowOver?.key !== rowKeyOf(row) || rowOver.after !== (half === 'pm'))) setRowOver({ key: rowKeyOf(row), after: half === 'pm' })
+                            return
+                          }
                           if (overKey !== k) setOverKey(k)
                         }}
                         onDragLeave={() => setOverKey('')}
-                        onDrop={(e) => onDrop(e, row, d)}
+                        onDrop={(e) => {
+                          if (!rowDrag) return onDrop(e, row, d)
+                          e.preventDefault()
+                          if (row.kind === 'none') { setRowDrag(''); setRowOver(null); return }
+                          dropRow(rowKeyOf(row), half === 'pm')
+                        }}
                         onClick={() =>
                           setForm({ initial: { date: d, driverId: row.kind === 'driver' ? row.driverId : row.kind === 'company' ? row.driverIds[0] : null }, isNew: true, tab: 'job' })
                         }

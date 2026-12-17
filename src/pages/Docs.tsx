@@ -3,7 +3,7 @@ import type { Store } from '../store'
 import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, type SumRow } from '../billing'
-import DocEditor, { SEND_STATUSES, buildDoc, partyTotal } from './DocEditor'
+import DocEditor, { SEND_STATUSES, buildDoc, partyTotal, withRecipient } from './DocEditor'
 
 /** 帳票：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
 export default function Docs({ store }: { store: Store }) {
@@ -24,7 +24,7 @@ export default function Docs({ store }: { store: Store }) {
       <DocLists store={store} month={month} closed={closed} onOpen={setOpenDoc} byClient={byClient} byPayee={byPayee} />
       {openDoc && db.docs.find((d) => d.id === openDoc) && (
         <DocEditor
-          doc={db.docs.find((d) => d.id === openDoc)!}
+          doc={withRecipient(db, db.docs.find((d) => d.id === openDoc)!)}
           settings={db.settings}
           onChange={(doc) => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? doc : d)) }))}
           onRegenerate={() => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id, sendStatus: d.sendStatus, sentAt: d.sentAt } : d)) }))}
