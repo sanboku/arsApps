@@ -440,50 +440,64 @@ tr.row-off td { color: #b3b8cf; }
 .doc-toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; background: var(--nav); color: #fff; margin: 0 -16px; padding: 8px 16px; flex-wrap: wrap; }
 .doc-toolbar .ghost { color: #fff; background: transparent; border-color: #ffffff3d; }
 .doc-hint { color: #e2e8f0; font-size: 12px; text-align: center; margin: 8px 0; }
+/* 帳票（A4）。上部は詰め気味にして、明細の行をなるべく多く載せる */
 .doc-sheet {
-  background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 16mm; box-shadow: 0 4px 20px #0005;
-  font-size: 10.5pt; color: #111; font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif;
+  background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 11mm 13mm; box-shadow: 0 4px 20px #0005;
+  font-size: 9.5pt; line-height: 1.45; color: #111; font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic', sans-serif;
 }
-.doc-sheet input, .doc-sheet textarea { font: inherit; color: inherit; border: none; border-bottom: 1px dashed #cbd5e1; border-radius: 0; padding: 1px 2px; background: transparent; width: 100%; }
+.doc-sheet input, .doc-sheet textarea { font: inherit; color: inherit; border: none; border-bottom: 1px dashed #cbd5e1; border-radius: 0; padding: 0 2px; background: transparent; width: 100%; }
 .doc-sheet input:focus, .doc-sheet textarea:focus { outline: 2px solid #93c5fd; background: #eff6ff; }
-.doc-title { text-align: center; font-size: 20pt; letter-spacing: .5em; margin: 0 0 6mm; border-bottom: 3px double #111; padding-bottom: 2mm; }
-.doc-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1mm; font-size: 9.5pt; }
-.doc-meta input { width: 40mm; text-align: right; }
-.doc-parties { display: flex; justify-content: space-between; gap: 10mm; margin: 4mm 0 6mm; }
-.doc-to { flex: 1; }
-.doc-zip { display: flex; align-items: center; width: 40mm; }
-.doc-addr { font-size: 9.5pt; }
-.doc-toname { display: flex; align-items: baseline; border-bottom: 1px solid #111; margin: 3mm 0; font-size: 14pt; }
-.doc-toname input { border-bottom: none; }
-.doc-toname .doc-hon { width: 16mm; flex-shrink: 0; }
+.doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; }
+.doc-to { flex: 1; max-width: 95mm; padding-top: 2mm; }
+.doc-zip, .doc-addr { min-height: 1.3em; font-size: 9pt; }
+.doc-toname { display: flex; align-items: baseline; gap: 3mm; border-bottom: 1px solid #111; margin: 1.5mm 0 0; padding-bottom: .5mm; font-size: 13pt; font-weight: 700; }
 .doc-toname .doc-name { flex: 1; }
-.doc-zip, .doc-addr { min-height: 1.4em; }
-.doc-to-hint { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: 11px; color: #64748b; margin: 0 0 2mm; }
-.doc-total-box { display: flex; justify-content: space-between; align-items: baseline; border: 2px solid #111; padding: 2mm 4mm; margin-top: 3mm; max-width: 95mm; }
-.doc-total-box b { font-size: 16pt; }
-.doc-from { width: 65mm; font-size: 9pt; line-height: 1.6; padding-top: 8mm; }
-.doc-from b { font-size: 11pt; }
-.doc-lines { width: 100%; border-collapse: collapse; margin-top: 2mm; }
-.doc-lines th { background: #f1f5f9; color: #111; font-size: 9.5pt; border: 1px solid #555; text-align: center; padding: 1.5mm; }
-.doc-lines td { border: 1px solid #555; padding: .5mm 1.5mm; vertical-align: middle; }
+.doc-toname .doc-hon { flex-shrink: 0; font-weight: 400; font-size: 11pt; }
+.doc-to-hint { font-size: 10px; color: #64748b; margin: 1mm 0 0; }
+.doc-from { width: 68mm; font-size: 8.5pt; line-height: 1.5; }
+.doc-from b { font-size: 10.5pt; display: block; }
+.doc-logo { display: block; height: 11mm; max-width: 60mm; object-fit: contain; object-position: left; margin-bottom: 1.5mm; }
+.doc-title { text-align: center; font-size: 16pt; letter-spacing: .4em; margin: 4mm 0 3mm; font-weight: 700; }
+.doc-sub { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; margin-bottom: 2.5mm; }
+.doc-lead { margin: 0; white-space: nowrap; }
+.doc-kv { border-collapse: collapse; font-size: 9pt; width: auto; }
+.doc-kv th { font-weight: 400; text-align: left; padding: .3mm 4mm .3mm 0; white-space: nowrap; color: #333; }
+.doc-kv td { padding: .3mm 0; text-align: right; min-width: 40mm; }
+.doc-kv input { text-align: right; width: 40mm; }
+.doc-boxes { display: flex; gap: 4mm; align-items: flex-start; margin-bottom: 3mm; }
+.doc-box { border-collapse: collapse; font-size: 9pt; }
+.doc-box:first-child { flex: 1.15; }
+.doc-box:last-child { flex: 1; }
+.doc-box.due-only { flex: 0 0 42mm; }
+.doc-box th { border: 1px solid #333; background: #fff; color: #111; font-weight: 700; text-align: center; padding: .8mm 2mm; }
+.doc-box td { border: 1px solid #333; padding: 1.2mm 2mm; text-align: right; white-space: nowrap; }
+.doc-box td.grand { font-size: 12pt; font-weight: 700; }
+.doc-box td.doc-bank { text-align: left; white-space: pre-wrap; font-size: 8.5pt; }
+.doc-box input[type='date'] { width: 32mm; }
+.doc-lines { width: 100%; border-collapse: collapse; }
+.doc-lines th { background: #fff; color: #111; font-size: 9pt; font-weight: 700; border: 1px solid #333; text-align: center; padding: .8mm 1.5mm; }
+.doc-lines td { border: 1px solid #333; border-top-color: #bbb; border-bottom-color: #bbb; padding: .3mm 1.5mm; vertical-align: middle; height: 6.2mm; }
+.doc-lines tbody tr:last-child td { border-bottom-color: #333; }
 .doc-lines td input { border-bottom: none; }
-.doc-lines textarea.line-text { border: none; resize: none; overflow: hidden; field-sizing: content; min-height: 1.5em; line-height: 1.45; display: block; }
+.doc-lines textarea.line-text { border: none; resize: none; overflow: hidden; field-sizing: content; min-height: 1.45em; line-height: 1.45; display: block; }
 .doc-lines .line-text-print { white-space: pre-wrap; }
-.doc-lines .c-date { width: 30mm; }
-.doc-lines .c-amt { width: 27mm; }
+.doc-lines .c-date { width: 27mm; }
+.doc-lines .c-amt { width: 25mm; }
 .doc-lines .c-del { width: 8mm; border: none; background: none; }
 .doc-lines td.no-print { border: none; }
 .doc-lines input.amt { text-align: right; }
-.doc-lines span.amt { text-align: right; padding: 1px 2px; }
+.doc-lines span.amt { text-align: right; padding: 0 2px; }
 .print-only { display: none; }
-.doc-sum { margin: 4mm 0 0 auto; border-collapse: collapse; min-width: 75mm; }
-.doc-sum th, .doc-sum td { border: 1px solid #555; padding: 1.5mm 3mm; color: #111; font-size: 10pt; }
-.doc-sum th { background: #f1f5f9; text-align: left; font-weight: 400; }
-.doc-sum td { text-align: right; }
-.doc-sum .grand th, .doc-sum .grand td { font-weight: 700; font-size: 11pt; }
-.doc-bank { margin-top: 6mm; font-size: 9.5pt; border: 1px solid #555; padding: 2mm 3mm; }
-.doc-note { margin-top: 4mm; font-size: 9.5pt; }
-.doc-note textarea { border: 1px solid #ccc; resize: vertical; margin-top: 1mm; }
+.doc-end { display: flex; flex-direction: column; align-items: stretch; gap: 3mm; margin-top: 3mm; break-inside: avoid; }
+.doc-breakdown { align-self: flex-end; border-collapse: collapse; font-size: 9pt; width: 92mm; }
+.doc-breakdown th, .doc-breakdown td { border: 1px solid #333; padding: .8mm 2.5mm; }
+.doc-breakdown th { font-weight: 700; text-align: center; width: 16mm; white-space: nowrap; }
+.doc-breakdown td.r { text-align: right; white-space: nowrap; }
+.doc-breakdown .grand th, .doc-breakdown .grand td { font-weight: 700; font-size: 10pt; }
+.doc-note { border: 1px solid #333; font-size: 9pt; }
+.doc-note-head { font-weight: 700; padding: .6mm 2.5mm; border-bottom: 1px solid #333; }
+.doc-note textarea { border: none; resize: none; field-sizing: content; min-height: 1.45em; padding: 1mm 2.5mm; display: block; }
+.doc-note-print { white-space: pre-wrap; padding: 1mm 2.5mm; }
 
 @media print {
   .topbar, .toolbar button, .no-print, .sidebar, .crumbs { display: none !important; }
@@ -491,14 +505,23 @@ tr.row-off td { color: #b3b8cf; }
   body, :root { background: #fff; }
   .card { border: none; }
   /* 帳票を開いているときは帳票だけを印刷 */
-  @page { size: A4; margin: 0; }
+  /* 2ページ目以降も同じ余白で、下にページ番号。明細の見出しは各ページの先頭に繰り返す */
+  @page {
+    size: A4;
+    margin: 10mm 12mm 12mm;
+    @bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; color: #555; }
+  }
   body.doc-open #root { display: none; }
   body.doc-open .doc-overlay { position: static; background: none; padding: 0; overflow: visible; }
   body.doc-open .doc-toolbar, body.doc-open .doc-hint { display: none; }
-  body.doc-open .doc-sheet { box-shadow: none; margin: 0; width: auto; min-height: 0; }
+  body.doc-open .doc-sheet { box-shadow: none; margin: 0; padding: 0; width: auto; min-height: 0; }
   .doc-sheet input, .doc-sheet textarea { border-bottom: none !important; outline: none !important; background: none !important; }
   .print-only { display: inline; }
   span.print-only.amt { display: block; }
-  span.print-only.line-text-print { display: block; padding: 1px 2px; }
-  .doc-note textarea { border: none; resize: none; }
+  span.print-only.line-text-print { display: block; padding: 0 2px; }
+  div.print-only { display: block; }
+  .doc-sheet input::placeholder, .doc-sheet textarea::placeholder { color: transparent; }
+  .doc-lines thead { display: table-header-group; }
+  .doc-lines tr { break-inside: avoid; }
+  .doc-note.empty { display: none; }
 }

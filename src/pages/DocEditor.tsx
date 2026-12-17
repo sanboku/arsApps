@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
-import { entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid, yen } from '../store'
+import { addDays, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, pieceText, routeText, today, uid } from '../store'
 import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
@@ -137,13 +137,16 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     number,
     issueDate: monthDays(`${month}-01`).at(-1)!,
     lines,
-    note: kind === 'invoice' ? 'お振込期限：翌月末日\n恐れ入りますが、振込手数料は貴社にてご負担ください。' : 'お支払予定日：翌月末日',
+    dueDate: defaultDue(month),
+    note: kind === 'invoice' ? '恐れ入りますが、振込手数料は貴社にてご負担ください。' : '',
     edited: false,
     sourceTotal: partyTotal(db, month, kind, partyKey),
     sendStatus: '未送付',
   }
 }
 
+/** 入金期日・お支払予定日の初期値（翌月末） */
+const defaultDue = (month: string) => monthDays(addDays(monthDays(`${month}-01`).at(-1)!, 1)).at(-1)!
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`
 
 /** 合計。立替金は税込の実費なので消費税の対象外として最後に足す */
@@ -155,6 +158,9 @@ export const docTotals = (doc: BillingDoc, taxRate: number) => {
 }
 
 const TITLE = { invoice: '請求書', payment: '支払明細書' }
+const MIN_ROWS = 8
+/** 会社ロゴ（public/company-logo.svg。本物のロゴに差し替える） */
+const LOGO_SRC = `${import.meta.env.BASE_URL}company-logo.svg`
 export const SEND_STATUSES: SendStatus[] = ['未送付', '送付済み', '保留']
 
 /** 帳票の日付欄：手入力（自由な書き方）と、📅 からカレンダーで選ぶ、の両方ができる */
@@ -178,6 +184,7 @@ function DateCell({ value, onChange }: { value: string; onChange: (v: string) =>
     </div>
   )
 }
+const ymdSlash = (s: string) => (s ? s.replace(/-/g, '/') : '')
 const ymdJa = (s: string) => (s ? `${s.slice(0, 4)}年${+s.slice(5, 7)}月${+s.slice(8, 10)}日` : '')
 
 /**
@@ -199,13 +206,17 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
   const setLine = (i: number, patch: Partial<DocLine>) => set('lines', doc.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const { subtotal, tax, advance, total } = docTotals(doc, settings.taxRate)
   const isInvoice = doc.kind === 'invoice'
+  const due = doc.dueDate ?? defaultDue(doc.month)
+  // 明細の行が少ないときは空の行で埋めて、表の形をそろえる
+  const blankRows = Math.max(0, MIN_ROWS - doc.lines.length)
   const fileName = `${TITLE[doc.kind]}_${doc.month}_${doc.toName}`
 
   const exportExcel = () => {
     const aoa: (string | number)[][] = [
       [TITLE[doc.kind]],
       [`${doc.toName} ${doc.honorific}`, '', `No. ${doc.number}`],
-      [doc.toAddress, '', `発行日 ${ymdJa(doc.issueDate)}`],
+      [doc.toAddress, '', `${isInvoice ? '請求日' : '発行日'} ${ymdJa(doc.issueDate)}`],
+      ['', '', `${isInvoice ? '入金期日' : 'お支払予定日'} ${ymdJa(due)}`],
       [],
       ['日付', '内容', '立替金（税込）', '金額（税抜）'],
       ...doc.lines.map((l) => [l.date, l.text, l.advance || '', l.amount]),
@@ -255,12 +266,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
       <p className="doc-hint">白い用紙の部分は、クリックするとそのまま書き換えられます（自動で保存されます）。PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p>
 
       <div className="doc-sheet">
-        <h1 className="doc-title">{TITLE[doc.kind]}</h1>
-        <div className="doc-meta">
-          <div>No. <input value={doc.number} onChange={(e) => set('number', e.target.value)} /></div>
-          <div>発行日 <input className="no-print" type="date" value={doc.issueDate} onChange={(e) => set('issueDate', e.target.value)} /><span className="print-only">{ymdJa(doc.issueDate)}</span></div>
-        </div>
-        <div className="doc-parties">
+        <div className="doc-head">
           <div className="doc-to">
             {/* 宛名は帳票では変えない（請求先・ドライバー管理の登録内容をそのまま使う） */}
             <div className="doc-to-fixed" title={`宛名は「${isInvoice ? '請求先' : 'ドライバー管理'}」の画面で変更します`}>
@@ -271,24 +277,63 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
                 <span className="doc-hon">{doc.honorific}</span>
               </div>
             </div>
-            <p className="doc-to-hint no-print">宛名（会社名・敬称・住所）は帳票では変えられません。<a href={isInvoice ? '#clients' : '#drivers'}>「{isInvoice ? '請求先' : 'ドライバー管理'}」の画面</a>で変更すると、ここにも反映されます。</p>
-            <p>{isInvoice ? '下記のとおりご請求申し上げます。' : '下記のとおりお支払いいたします。'}</p>
-            <div className="doc-total-box">
-              <span>{isInvoice ? 'ご請求金額' : 'お支払金額'}（税込）</span>
-              <b>{yen(total)}</b>
-            </div>
+            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={isInvoice ? '#clients' : '#drivers'}>「{isInvoice ? '請求先' : 'ドライバー管理'}」の画面</a>で変更すると、ここにも反映されます。</p>
           </div>
           <div className="doc-from">
+            <img className="doc-logo" src={LOGO_SRC} alt="" />
             <b>{settings.companyName}</b>
             <div>〒{settings.zip}</div>
             <div>{settings.address}</div>
             <div>TEL {settings.tel}</div>
-            {settings.invoiceNo && <div>登録番号 {settings.invoiceNo}</div>}
           </div>
         </div>
 
+        <h1 className="doc-title">{isInvoice ? '御請求書' : '支払明細書'}</h1>
+
+        <div className="doc-sub">
+          <p className="doc-lead">{isInvoice ? '下記の通りご請求申し上げます。' : '下記の通りお支払いいたします。'}</p>
+          <table className="doc-kv">
+            <tbody>
+              <tr>
+                <th>{isInvoice ? '請求日' : '発行日'}</th>
+                <td><input className="no-print" type="date" value={doc.issueDate} onChange={(e) => set('issueDate', e.target.value)} /><span className="print-only">{ymdSlash(doc.issueDate)}</span></td>
+              </tr>
+              <tr><th>{isInvoice ? '請求書番号' : '明細番号'}</th><td><input value={doc.number} onChange={(e) => set('number', e.target.value)} /></td></tr>
+              {settings.invoiceNo && <tr><th>登録番号</th><td>{settings.invoiceNo}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="doc-boxes">
+          <table className="doc-box">
+            <thead>
+              <tr><th>小計</th><th>消費税</th>{advance > 0 && <th>立替金</th>}<th>{isInvoice ? '請求金額' : 'お支払金額'}</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{subtotal.toLocaleString()}円</td>
+                <td>{tax.toLocaleString()}円</td>
+                {advance > 0 && <td>{advance.toLocaleString()}円</td>}
+                <td className="grand">{total.toLocaleString()}円</td>
+              </tr>
+            </tbody>
+          </table>
+          <table className={`doc-box ${isInvoice ? '' : 'due-only'}`}>
+            <thead><tr><th>{isInvoice ? '入金期日' : 'お支払予定日'}</th>{isInvoice && <th>振込先</th>}</tr></thead>
+            <tbody>
+              <tr>
+                <td className="nowrap">
+                  <input className="no-print" type="date" value={due} onChange={(e) => set('dueDate', e.target.value)} />
+                  <span className="print-only">{ymdSlash(due)}</span>
+                </td>
+                {isInvoice && <td className="doc-bank">{settings.bank || <span className="muted no-print">（自社情報の「振込先」を入力してください）</span>}</td>}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <table className="doc-lines">
-          <thead><tr><th className="c-date">日付</th><th>内容</th><th className="c-amt">立替金（税込）</th><th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
+          <thead><tr><th className="c-date">日付</th><th>摘要</th><th className="c-amt">立替金（税込）</th><th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
           <tbody>
             {doc.lines.map((l, i) => (
               <tr key={i}>
@@ -309,25 +354,27 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
                 <td className="no-print"><button className="ghost small" title="この行を削除" onClick={() => set('lines', doc.lines.filter((_, j) => j !== i))}>×</button></td>
               </tr>
             ))}
+            {Array.from({ length: blankRows }, (_, i) => (
+              <tr key={`blank-${i}`} className="blank"><td /><td /><td /><td /><td className="no-print" /></tr>
+            ))}
           </tbody>
         </table>
         <button className="link no-print" onClick={() => set('lines', [...doc.lines, { date: '', text: '', advance: 0, amount: 0 }])}>＋ 行を追加（待機料・値引き・立替金など）</button>
 
-        <table className="doc-sum">
-          <tbody>
-            <tr><th>小計（税抜）</th><td>{yen(subtotal)}</td></tr>
-            <tr><th>{doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`}</th><td>{yen(tax)}</td></tr>
-            {advance > 0 && <tr><th>立替金（税込・非課税）</th><td>{yen(advance)}</td></tr>}
-            <tr className="grand"><th>合計</th><td>{yen(total)}</td></tr>
-          </tbody>
-        </table>
-
-        {isInvoice && settings.bank && (
-          <div className="doc-bank"><b>お振込先</b>　{settings.bank}</div>
-        )}
-        <div className="doc-note">
-          <b>備考</b>
-          <textarea rows={3} value={doc.note} onChange={(e) => set('note', e.target.value)} />
+        <div className="doc-end">
+          <table className="doc-breakdown">
+            <tbody>
+              <tr><th rowSpan={2}>内訳</th><td>{doc.noTax ? '消費税の対象外' : `${settings.taxRate}%対象（税抜）`}</td><td className="r">{subtotal.toLocaleString()}円</td></tr>
+              <tr><td>{doc.noTax ? '消費税' : `${settings.taxRate}%消費税`}</td><td className="r">{tax.toLocaleString()}円</td></tr>
+              {advance > 0 && <tr><th>立替金</th><td>非課税（税込の実費）</td><td className="r">{advance.toLocaleString()}円</td></tr>}
+              <tr className="grand"><th colSpan={2}>合計</th><td className="r">{total.toLocaleString()}円</td></tr>
+            </tbody>
+          </table>
+          <div className={`doc-note ${doc.note.trim() ? "" : "empty"}`}>
+            <div className="doc-note-head">備考</div>
+            <textarea className="no-print" rows={1} value={doc.note} placeholder="（空欄のときは印刷されません）" onChange={(e) => set('note', e.target.value)} />
+            <div className="print-only doc-note-print">{doc.note}</div>
+          </div>
         </div>
       </div>
     </div>,

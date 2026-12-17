@@ -192,6 +192,8 @@ export interface BillingDoc extends Stamped {
   toAddress: string
   number: string
   issueDate: string
+  /** 入金期日（請求書）／お支払予定日（支払明細書）。未設定なら翌月末 */
+  dueDate?: string
   lines: DocLine[]
   note: string
   edited: boolean
