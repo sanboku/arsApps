@@ -151,6 +151,30 @@ export function nextDocNumber(db: DB, month: string, kind: BillingDoc['kind']) {
   const max = db.docs.filter((d) => d.number.startsWith(prefix)).reduce((m, d) => Math.max(m, parseInt(d.number.slice(prefix.length), 10) || 0), 0)
   return `${prefix}${String(max + 1).padStart(3, '0')}`
 }
+/**
+ * 帳票の複製。中身（明細・備考など）はそのままで、新規作成した帳票として扱う（受注案件一覧とは連動しない）。
+ * 番号は複製先の月の続き番号、月を変えたときは請求日・入金期日もその月に合わせる。
+ */
+export function duplicateDoc(db: DB, src: BillingDoc, month: string, partyKey: string): BillingDoc {
+  const sameMonth = month === src.month
+  return {
+    ...src,
+    id: uid(),
+    month,
+    partyKey,
+    number: nextDocNumber(db, month, src.kind),
+    issueDate: sameMonth ? src.issueDate : monthDays(`${month}-01`).at(-1)!,
+    dueDate: sameMonth ? src.dueDate : defaultDue(month),
+    lines: src.lines.map((l) => ({ ...l })),
+    manual: true,
+    sourceTotal: undefined,
+    sendStatus: '未送付',
+    sentAt: undefined,
+    edited: true,
+    updatedBy: undefined,
+    updatedAt: undefined,
+  }
+}
 /** 入金期日・お支払予定日の初期値（翌月末） */
 const defaultDue = (month: string) => monthDays(addDays(monthDays(`${month}-01`).at(-1)!, 1)).at(-1)!
 /** 数量と単価が両方入っている行（金額は自動計算） */
@@ -202,11 +226,12 @@ const ymdJa = (s: string) => (s ? `${s.slice(0, 4)}年${+s.slice(5, 7)}月${+s.s
  * 帳票の編集画面。A4の見た目のまま直接書き換えられ、「印刷・PDF保存」でPDFにできる。
  * 印刷時は画面の他の部分を隠して帳票だけを出す（styles.css の body.doc-open）。
  */
-export default function DocEditor({ doc, settings, onChange, onRegenerate, onClose }: {
+export default function DocEditor({ doc, settings, onChange, onRegenerate, onDuplicate, onClose }: {
   doc: BillingDoc
   settings: Settings
   onChange: (doc: BillingDoc) => void
   onRegenerate?: () => void
+  onDuplicate?: () => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -278,6 +303,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
         </label>
         <label className="inline small"><input type="checkbox" checked={!!doc.noTax} onChange={(e) => set('noTax', e.target.checked)} />消費税なし</label>
         {onRegenerate && <button className="ghost" onClick={() => { if (confirm('受注案件一覧の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>受注案件一覧から作り直す</button>}
+        {onDuplicate && <button className="ghost" onClick={onDuplicate} title="この帳票の中身をコピーして、新しい帳票を作ります">複製</button>}
         <button className="secondary" onClick={exportExcel}>Excel出力</button>
         <button onClick={print}>印刷・PDF保存</button>
       </div>

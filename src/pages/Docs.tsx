@@ -4,7 +4,7 @@ import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, payeeList, type SumRow } from '../billing'
 import { Modal } from '../components'
-import DocEditor, { SEND_STATUSES, buildDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
+import DocEditor, { SEND_STATUSES, buildDoc, duplicateDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
 /** 帳票：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
 export default function Docs({ store }: { store: Store }) {
@@ -12,6 +12,7 @@ export default function Docs({ store }: { store: Store }) {
   const [month, setMonth] = useMonth()
   const [openDoc, setOpenDoc] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [copying, setCopying] = useState<string | null>(null) // 複製する帳票のID
   const closed = isClosed(db, `${month}-01`)
   const { byClient, byPayee } = monthSummary(db, month)
   const docs = db.docs.filter((d) => d.month === month)
@@ -26,13 +27,22 @@ export default function Docs({ store }: { store: Store }) {
         <button onClick={() => setCreating(true)}>＋ 新規作成</button>
       </div>
       {creating && <NewDocForm store={store} month={month} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenDoc(id) }} />}
-      <DocLists store={store} month={month} closed={closed} onOpen={setOpenDoc} byClient={byClient} byPayee={byPayee} />
+      {copying && db.docs.find((d) => d.id === copying) && (
+        <CopyDocForm
+          store={store}
+          src={db.docs.find((d) => d.id === copying)!}
+          onClose={() => setCopying(null)}
+          onCreated={(id, m) => { setCopying(null); setOpenDoc(null); setMonth(m); setOpenDoc(id) }}
+        />
+      )}
+      <DocLists store={store} month={month} closed={closed} onOpen={setOpenDoc} onCopy={setCopying} byClient={byClient} byPayee={byPayee} />
       {openDoc && db.docs.find((d) => d.id === openDoc) && (
         <DocEditor
           doc={withRecipient(db, db.docs.find((d) => d.id === openDoc)!)}
           settings={db.settings}
           onChange={(doc) => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? doc : d)) }))}
           onRegenerate={db.docs.find((d) => d.id === openDoc)!.manual ? undefined : () => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id, sendStatus: d.sendStatus, sentAt: d.sentAt } : d)) }))}
+          onDuplicate={() => { setCopying(openDoc); setOpenDoc(null) }}
           onClose={() => setOpenDoc(null)}
         />
       )}
@@ -41,11 +51,12 @@ export default function Docs({ store }: { store: Store }) {
 }
 
 /** 帳票タブ：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
-function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
+function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
   store: Store
   month: string
   closed: boolean
   onOpen: (id: string) => void
+  onCopy: (id: string) => void
   byClient: SumRow[]
   byPayee: SumRow[]
 }) {
@@ -91,7 +102,10 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
                 ) : <span className="muted">—</span>}
                 {doc?.sendStatus === '送付済み' && doc.sentAt && <div className="small muted">{fmtMD(doc.sentAt)} 送付</div>}
               </td>
-              <td className="nowrap">{ok && <button className="small" onClick={() => open(kind, r.key)}>{doc ? '編集' : '作成して編集'}</button>}</td>
+              <td className="nowrap">
+                {ok && <button className="small" onClick={() => open(kind, r.key)}>{doc ? '編集' : '作成して編集'}</button>}
+                {doc && <>{' '}<button className="ghost small" onClick={() => onCopy(doc.id)} title="この帳票の中身をコピーして新しい帳票を作ります">複製</button></>}
+              </td>
             </tr>
           )
         })}
@@ -115,14 +129,14 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
         {section('payment', byPayee)}
         <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
       </div>
-      <ManualDocs store={store} month={month} onOpen={onOpen} />
+      <ManualDocs store={store} month={month} onOpen={onOpen} onCopy={onCopy} />
     </>
   )
 }
 
 
 /** 「＋ 新規作成」で作った帳票の一覧（受注案件一覧とは連動しない） */
-function ManualDocs({ store, month, onOpen }: { store: Store; month: string; onOpen: (id: string) => void }) {
+function ManualDocs({ store, month, onOpen, onCopy }: { store: Store; month: string; onOpen: (id: string) => void; onCopy: (id: string) => void }) {
   const { db, update } = store
   const list = db.docs.filter((d) => d.month === month && d.manual)
   if (!list.length) return null
@@ -152,6 +166,7 @@ function ManualDocs({ store, month, onOpen }: { store: Store; month: string; onO
                 <td className="small muted">{stampText(d) || '—'}</td>
                 <td className="nowrap">
                   <button className="small" onClick={() => onOpen(d.id)}>編集</button>{' '}
+                  <button className="ghost small" onClick={() => onCopy(d.id)}>複製</button>{' '}
                   <button className="ghost small" onClick={() => confirm(`${d.number} を削除しますか？`) && update((db) => ({ ...db, docs: db.docs.filter((x) => x.id !== d.id) }))}>削除</button>
                 </td>
               </tr>
@@ -163,15 +178,53 @@ function ManualDocs({ store, month, onOpen }: { store: Store; month: string; onO
   )
 }
 
+/** 複製：複製先の月と宛先（初期値は元と同じ）を選んで、中身をコピーした帳票を作る */
+function CopyDocForm({ store, src, onClose, onCreated }: { store: Store; src: BillingDoc; onClose: () => void; onCreated: (id: string, month: string) => void }) {
+  const { db, update } = store
+  const [m, setM] = useState(src.month)
+  const [key, setKey] = useState(src.partyKey)
+  const parties = partyOptions(db, src.kind)
+  const create = () => {
+    const doc = duplicateDoc(db, src, m, key)
+    update((db) => ({ ...db, docs: [...db.docs, doc] }))
+    onCreated(doc.id, m)
+  }
+  return (
+    <Modal title={`帳票の複製（${src.number}）`} onClose={onClose}>
+      <div className="form">
+        <p className="small muted">明細・備考などの中身をそのままコピーして、新しい{src.kind === 'invoice' ? '請求書' : '支払明細書'}を作ります。複製した帳票は「新規作成した帳票」に並び、受注案件一覧とは連動しません。</p>
+        <label className="field"><span>複製先の月（番号・請求日・入金期日はこの月に合わせます）</span>
+          <input type="month" value={m} onChange={(e) => e.target.value && setM(e.target.value)} />
+        </label>
+        <label className="field"><span>宛先</span>
+          <select value={key} onChange={(e) => setKey(e.target.value)}>
+            {!parties.some((p) => p.key === key) && <option value={key}>（元の宛先）</option>}
+            {parties.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </label>
+        <div className="row">
+          <span className="spacer" />
+          <button className="ghost" onClick={onClose}>やめる</button>
+          <button onClick={create}>複製して編集</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** 帳票の宛先の選択肢（請求書＝請求先、支払明細書＝支払先） */
+const partyOptions = (db: Store['db'], kind: BillingDoc['kind']) =>
+  kind === 'invoice'
+    ? db.clients.map((c) => ({ key: `client:${c.id}`, label: c.officialName ? `${c.name}（${c.officialName}）` : c.name }))
+    : payeeList(db).filter((p) => p.kind !== 'self').map((p) => ({ key: p.key, label: p.officialName ? `${p.short}（${p.officialName}）` : p.short }))
+
 /** 新規作成：種類と宛先（請求先・ドライバー管理に登録済みのもの）を選んで、白紙の帳票を作る */
 function NewDocForm({ store, month, onClose, onCreated }: { store: Store; month: string; onClose: () => void; onCreated: (id: string) => void }) {
   const { db, update } = store
   const [kind, setKind] = useState<BillingDoc['kind']>('invoice')
   const [key, setKey] = useState('')
   const [m, setM] = useState(month)
-  const parties = kind === 'invoice'
-    ? db.clients.map((c) => ({ key: `client:${c.id}`, label: c.officialName ? `${c.name}（${c.officialName}）` : c.name }))
-    : payeeList(db).filter((p) => p.kind !== 'self').map((p) => ({ key: p.key, label: p.officialName ? `${p.short}（${p.officialName}）` : p.short }))
+  const parties = partyOptions(db, kind)
   const create = () => {
     if (!key) return alert('宛先を選んでください')
     const doc = { ...buildDoc(db, m, kind, key, nextDocNumber(db, m, kind)), lines: [{ date: '', text: '', amount: 0 }], manual: true, sourceTotal: undefined }
