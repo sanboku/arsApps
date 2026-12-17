@@ -11,12 +11,38 @@ export default function Drivers({ store }: { store: Store }) {
   const [edit, setEdit] = useState<Driver | null>(null)
   const [jobFor, setJobFor] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  const list = db.drivers.filter((d) => !q || `${d.fullName}${d.kana}${d.displayName}${d.phone}`.includes(q))
+  // 所属（区分・委託会社）と、予定表に出すかどうかで絞り込み
+  const [group, setGroup] = useState('') // '' | 'employee' | 'individual' | 'company' | 'c:会社ID'
+  const [shown, setShown] = useState<'' | 'on' | 'off'>('')
+  const digits = (x: string) => x.replace(/\D/g, '')
+  const list = db.drivers.filter((d) =>
+    (!q || `${d.fullName}${d.kana}${d.displayName}${d.phone}`.includes(q) || (!!digits(q) && digits(d.phone).includes(digits(q)))) &&
+    (!group || (group.startsWith('c:') ? d.companyId === group.slice(2) : d.kind === group)) &&
+    (!shown || (shown === 'on') === d.showOnCalendar))
+  const filtered = !!(q || group || shown)
 
   return (
     <div className="page">
       <div className="toolbar">
         <input placeholder="検索（氏名・かな・電話）" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">所属：すべて</option>
+          <option value="employee">自社正社員</option>
+          <option value="individual">個人委託</option>
+          <option value="company">所属会社（すべての会社）</option>
+          {db.companies.map((c) => <option key={c.id} value={`c:${c.id}`}>　{c.name}</option>)}
+        </select>
+        <select value={shown} onChange={(e) => setShown(e.target.value as typeof shown)}>
+          <option value="">予定表：すべて</option>
+          <option value="on">常時表示のみ</option>
+          <option value="off">非表示のみ</option>
+        </select>
+        {filtered && (
+          <>
+            <span className="small muted">{list.length}名 / {db.drivers.length}名</span>
+            <button className="ghost small" onClick={() => { setQ(''); setGroup(''); setShown('') }}>絞り込みを解除</button>
+          </>
+        )}
         <button onClick={() => setEdit({ id: uid(), fullName: '', kana: '', phone: '', displayName: '', kind: 'individual', showOnCalendar: true })}>＋ ドライバー登録</button>
       </div>
       <div className="card scroll-x">
@@ -25,6 +51,7 @@ export default function Drivers({ store }: { store: Store }) {
             <tr><th>表示名</th><th>氏名 / かな</th><th>電話番号</th><th>区分</th><th>予定表に常時表示</th><th></th></tr>
           </thead>
           <tbody>
+            {list.length === 0 && <tr><td colSpan={6} className="muted">条件に合うドライバーはいません。</td></tr>}
             {list.map((d) => (
               <tr key={d.id}>
                 <td><b>{d.displayName}</b></td>
