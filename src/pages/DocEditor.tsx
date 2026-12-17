@@ -154,7 +154,9 @@ export const docTotals = (doc: BillingDoc, taxRate: number) => {
   const subtotal = doc.lines.reduce((s, l) => s + (l.amount || 0), 0)
   const tax = doc.noTax ? 0 : Math.floor((subtotal * taxRate) / 100)
   const advance = doc.lines.reduce((s, l) => s + (l.advance || 0), 0)
-  return { subtotal, tax, advance, total: subtotal + tax + advance }
+  // 立替金（税込）に含まれる消費税（参考表示。合計には足さない）
+  const advanceTax = Math.floor((advance * taxRate) / (100 + taxRate))
+  return { subtotal, tax, advance, advanceTax, total: subtotal + tax + advance }
 }
 
 const TITLE = { invoice: '請求書', payment: '支払明細書' }
@@ -204,7 +206,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
   }, [])
   const set = <K extends keyof BillingDoc>(k: K, v: BillingDoc[K]) => onChange({ ...doc, [k]: v, edited: true })
   const setLine = (i: number, patch: Partial<DocLine>) => set('lines', doc.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
-  const { subtotal, tax, advance, total } = docTotals(doc, settings.taxRate)
+  const { subtotal, tax, advance, advanceTax, total } = docTotals(doc, settings.taxRate)
   const isInvoice = doc.kind === 'invoice'
   const due = doc.dueDate ?? defaultDue(doc.month)
   // 明細の行が少ないときは空の行で埋めて、表の形をそろえる
@@ -224,6 +226,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
       ['', '小計（税抜）', '', subtotal],
       ['', doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`, '', tax],
       ['', '立替金（税込）', '', advance],
+      ...(advance ? [['', `　うち消費税相当額（${settings.taxRate}%）`, '', advanceTax]] : []),
       ['', '合計', '', total],
       [],
       ['備考', doc.note],
@@ -313,7 +316,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
               <tr>
                 <td>{subtotal.toLocaleString()}円</td>
                 <td>{tax.toLocaleString()}円</td>
-                {advance > 0 && <td>{advance.toLocaleString()}円</td>}
+                {advance > 0 && <td>{advance.toLocaleString()}円<div className="doc-incl">（うち税 {advanceTax.toLocaleString()}円）</div></td>}
                 <td className="grand">{total.toLocaleString()}円</td>
               </tr>
             </tbody>
@@ -366,7 +369,12 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onClo
             <tbody>
               <tr><th rowSpan={2}>内訳</th><td>{doc.noTax ? '消費税の対象外' : `${settings.taxRate}%対象（税抜）`}</td><td className="r">{subtotal.toLocaleString()}円</td></tr>
               <tr><td>{doc.noTax ? '消費税' : `${settings.taxRate}%消費税`}</td><td className="r">{tax.toLocaleString()}円</td></tr>
-              {advance > 0 && <tr><th>立替金</th><td>非課税（税込の実費）</td><td className="r">{advance.toLocaleString()}円</td></tr>}
+              {advance > 0 && (
+                <>
+                  <tr><th rowSpan={2}>立替金</th><td>税込（実費）</td><td className="r">{advance.toLocaleString()}円</td></tr>
+                  <tr className="sub"><td>うち消費税相当額（{settings.taxRate}%）</td><td className="r">{advanceTax.toLocaleString()}円</td></tr>
+                </>
+              )}
               <tr className="grand"><th colSpan={2}>合計</th><td className="r">{total.toLocaleString()}円</td></tr>
             </tbody>
           </table>

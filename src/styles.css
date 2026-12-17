@@ -493,6 +493,8 @@ tr.row-off td { color: #b3b8cf; }
 .doc-breakdown th, .doc-breakdown td { border: 1px solid #333; padding: .8mm 2.5mm; }
 .doc-breakdown th { font-weight: 700; text-align: center; width: 16mm; white-space: nowrap; }
 .doc-breakdown td.r { text-align: right; white-space: nowrap; }
+.doc-breakdown tr.sub td { font-size: 8.5pt; color: #444; }
+.doc-incl { font-size: 7.5pt; color: #444; }
 .doc-breakdown .grand th, .doc-breakdown .grand td { font-weight: 700; font-size: 10pt; }
 .doc-note { border: 1px solid #333; font-size: 9pt; }
 .doc-note-head { font-weight: 700; padding: .6mm 2.5mm; border-bottom: 1px solid #333; }
