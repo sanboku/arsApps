@@ -70,7 +70,6 @@ export default function Drivers({ store }: { store: Store }) {
       </div>
 
       <RowOrderEditor store={store} />
-      <CompanyEditor store={store} />
 
       {edit && <DriverForm store={store} initial={edit} onClose={() => setEdit(null)} />}
       {jobFor && <JobForm db={db} initial={{ driverId: jobFor, date: today() }} isNew onSave={update} onClose={() => setJobFor(null)} />}
@@ -144,8 +143,8 @@ function CompanyEditor({ store }: { store: Store }) {
   const setCompany = (id: string, patch: Partial<Company>) => update((db) => ({ ...db, companies: db.companies.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <section className="card">
-      <h3>委託会社</h3>
-      <p className="muted small">画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。</p>
+      <h3>委託業者（所属会社）</h3>
+      <p className="muted small">ドライバーが所属する委託業者を登録します。画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p>
       <div className="scroll-x">
         <table className="client-table">
           <thead><tr><th>略称（画面表示）</th><th>正式名称（支払明細書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>人数</th></tr></thead>
@@ -299,4 +298,9 @@ function RowOrderEditor({ store }: { store: Store }) {
       </ol>
     </section>
   )
+}
+
+/** 左メニュー「ドライバー管理 › 委託業者登録」 */
+export function CompaniesPage({ store }: { store: Store }) {
+  return <div className="page"><CompanyEditor store={store} /></div>
 }

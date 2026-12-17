@@ -5,7 +5,7 @@ import { fmtMD, fmtStamp, today, useDB } from './store'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import Schedule from './pages/Schedule'
-import Drivers from './pages/Drivers'
+import Drivers, { CompaniesPage } from './pages/Drivers'
 import Clients from './pages/Clients'
 import Ledger, { MonthlyPage, RatesPage, SettingsPage } from './pages/Billing'
 import Docs from './pages/Docs'
@@ -23,7 +23,8 @@ const PAGES = {
   docs: { label: '帳票作成', C: Docs },
   employee: { label: '社員売上', C: EmployeeSalesPage },
   charts: { label: 'グラフ', C: Charts },
-  drivers: { label: 'ドライバー管理', C: Drivers },
+  drivers: { label: 'ドライバー情報', C: Drivers },
+  companies: { label: '委託業者登録', C: CompaniesPage },
   clients: { label: '請求先', C: Clients },
   vehicles: { label: '車両管理', C: Vehicles },
   settings: { label: '自社情報', C: SettingsPage },
@@ -35,9 +36,14 @@ export type PageKey = keyof typeof PAGES
 const GROUPS: { label: string; pages: PageKey[] }[] = [
   { label: '日々の業務', pages: ['schedule'] },
   { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs', 'employee', 'charts'] },
-  { label: '登録・管理', pages: ['drivers', 'clients', 'vehicles', 'settings', 'users'] },
+  { label: '登録・管理', pages: ['drivers', 'companies', 'clients', 'vehicles', 'settings', 'users'] },
 ]
 const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))
+/** 左メニューの中の小さなまとまり（親の名前の下に、子の画面を少し下げて並べる）。パンくずリストにも出す */
+const SUBS: { label: string; icon: string; pages: PageKey[] }[] = [
+  { label: 'ドライバー管理', icon: 'drivers', pages: ['drivers', 'companies'] },
+]
+const subOf = (p: PageKey) => SUBS.find((s) => s.pages.includes(p))
 
 const currentPage = (): PageKey => {
   const h = location.hash.slice(1)
@@ -90,12 +96,28 @@ export default function App() {
       /* noop */
     }
   }
-  const link = (k: PageKey) => (
-    <a key={k} href={`#${k}`} className={`nav-link ${k === page ? 'active' : ''}`} title={PAGES[k].label} aria-current={k === page ? 'page' : undefined}>
+  const link = (k: PageKey, child = false) => (
+    <a key={k} href={`#${k}`} className={`nav-link ${child ? 'nav-child' : ''} ${k === page ? 'active' : ''}`} title={PAGES[k].label} aria-current={k === page ? 'page' : undefined}>
       <Icon name={k} />
       <span className="nav-text">{PAGES[k].label}</span>
     </a>
   )
+  /** まとまりの中の項目。小さなまとまり（ドライバー管理など）は、親の名前の下に子の画面を並べる */
+  const groupLinks = (pages: PageKey[]) =>
+    pages.map((k) => {
+      const sg = subOf(k)
+      if (!sg) return link(k)
+      if (sg.pages[0] !== k) return null
+      return (
+        <div key={sg.label} className={`nav-sub ${sg.pages.includes(page) ? 'open' : ''}`}>
+          <a href={`#${sg.pages[0]}`} className="nav-link nav-parent" title={sg.label}>
+            <Icon name={sg.icon} />
+            <span className="nav-text">{sg.label}</span>
+          </a>
+          {sg.pages.map((c) => link(c, true))}
+        </div>
+      )
+    })
   const { C } = PAGES[page]
   const group = groupOf(page)
 
@@ -116,7 +138,7 @@ export default function App() {
           {GROUPS.map((g) => (
             <div className="nav-group" key={g.label}>
               <div className="nav-group-label">{g.label}</div>
-              {g.pages.map(link)}
+              {groupLinks(g.pages)}
             </div>
           ))}
         </nav>
@@ -164,6 +186,12 @@ export default function App() {
                   {group.label}
                 </a>
               )}
+            </>
+          )}
+          {page !== 'home' && subOf(page) && (
+            <>
+              <span className="sep" aria-hidden>›</span>
+              <a href={`#${subOf(page)!.pages[0]}`} title={`${subOf(page)!.label}の最初の画面へ`}>{subOf(page)!.label}</a>
             </>
           )}
           {page !== 'home' && (

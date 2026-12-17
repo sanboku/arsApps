@@ -72,6 +72,12 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
     </>
   ),
+  companies: (
+    <>
+      <path d="M3.5 19.5h17M5.5 19.5V8l6-3.5v15M11.5 9.5h7v10" />
+      <path d="M8 10v.01M8 13v.01M8 16v.01M14.5 13h1.5M14.5 16h1.5" />
+    </>
+  ),
   clients: (
     <>
       <path d="M4.5 20V6.5L12 4v16M12 9h7.5v11M3 20h18" />

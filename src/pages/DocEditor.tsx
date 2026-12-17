@@ -321,7 +321,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
                 <span className="doc-hon">{doc.honorific}</span>
               </div>
             </div>
-            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={isInvoice ? '#clients' : '#drivers'}>「{isInvoice ? '請求先' : 'ドライバー管理'}」の画面</a>で変更すると、ここにも反映されます。</p>
+            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'}>「{isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
           </div>
           <div className="doc-from">
             <img className="doc-logo" src={LOGO_SRC} alt="" />
