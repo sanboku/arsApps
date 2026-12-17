@@ -148,26 +148,44 @@ function CompanyEditor({ store }: { store: Store }) {
   )
 }
 
-/** 予定表の行の並び順。会社内のドライバーの並びも変更できる */
+/** 予定表の行の並び順。ドラッグ（または▲▼）で入れ替える。会社内のドライバーの並びも変更できる */
 function RowOrderEditor({ store }: { store: Store }) {
   const { db, update } = store
   const keys = orderedRowKeys(db)
+  // ドラッグ中のもの（行＝"row:キー"／会社内のドライバー＝"in:ドライバーID"）と、落とす位置
+  const [drag, setDrag] = useState('')
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null)
   const swap = <T,>(arr: T[], i: number, j: number) => {
     const a = [...arr]
     ;[a[i], a[j]] = [a[j], a[i]]
     return a
   }
   const moveRow = (i: number, dir: -1 | 1) => update((db) => ({ ...db, rowOrder: swap(orderedRowKeys(db), i, i + dir) }))
+  const sameCompany = (db: Store['db'], d: Driver) => db.drivers.filter((x) => x.companyId === d.companyId && !x.ownRow)
   const moveInCompany = (driverId: string, dir: -1 | 1) =>
     update((db) => {
       const d = db.drivers.find((x) => x.id === driverId)!
-      const same = db.drivers.filter((x) => x.companyId === d.companyId && !x.ownRow)
-      const k = same.findIndex((x) => x.id === driverId)
-      const other = same[k + dir]
+      const same = sameCompany(db, d)
+      const other = same[same.findIndex((x) => x.id === driverId) + dir]
       if (!other) return db
-      const i = db.drivers.indexOf(d)
-      const j = db.drivers.indexOf(other)
-      return { ...db, drivers: swap(db.drivers, i, j) }
+      return { ...db, drivers: swap(db.drivers, db.drivers.indexOf(d), db.drivers.indexOf(other)) }
+    })
+  /** 行を target の前（after=false）か後ろに移す */
+  const dropRow = (from: string, target: string, after: boolean) =>
+    update((db) => {
+      const list = orderedRowKeys(db).filter((k) => k !== from)
+      list.splice(list.indexOf(target) + (after ? 1 : 0), 0, from)
+      return { ...db, rowOrder: list }
+    })
+  /** 会社内のドライバーを target の前か後ろに移す（同じ会社の中だけ） */
+  const dropInner = (fromId: string, targetId: string, after: boolean) =>
+    update((db) => {
+      const d = db.drivers.find((x) => x.id === fromId)
+      const t = db.drivers.find((x) => x.id === targetId)
+      if (!d || !t || d.companyId !== t.companyId) return db
+      const list = db.drivers.filter((x) => x.id !== fromId)
+      list.splice(list.indexOf(t) + (after ? 1 : 0), 0, d)
+      return { ...db, drivers: list }
     })
   const label = (key: string) => {
     const [t, id] = key.split(':')
@@ -176,31 +194,81 @@ function RowOrderEditor({ store }: { store: Store }) {
     const company = d.ownRow && d.kind === 'company' ? `（${db.companies.find((c) => c.id === d.companyId)?.name}所属・独立行）` : ''
     return `${d.displayName}${d.kind === 'employee' ? '（社員）' : ''}${company}${d.showOnCalendar ? '' : '　※通常非表示'}`
   }
+  const end = () => { setDrag(''); setOver(null) }
+  /** ドラッグ中の位置（項目の上半分なら前、下半分なら後ろ） */
+  const overHandler = (id: string, accepts: boolean) => (e: React.DragEvent) => {
+    if (!accepts) return
+    e.preventDefault()
+    e.stopPropagation()
+    const r = e.currentTarget.getBoundingClientRect()
+    const after = e.clientY > r.top + r.height / 2
+    if (over?.id !== id || over.after !== after) setOver({ id, after })
+  }
+  const cls = (id: string, base: string) => `${base} ${drag === id ? 'dragging' : ''} ${over?.id === id ? (over.after ? 'drop-after' : 'drop-before') : ''}`
   return (
     <section className="card">
       <h3>予定表の表示順</h3>
-      <p className="muted small">▲▼で予定表の行の順番を変えられます（予定表でドライバー名をドラッグしても入れ替えられます）。委託会社の中のドライバーの順番も変更できます。</p>
+      <p className="muted small">左の「⠿」をつかんで上下にドラッグすると、予定表の行の順番を入れ替えられます（▲▼でも動かせます）。委託会社の中のドライバーも、会社の中でドラッグして並べ替えられます。予定表の画面でドライバー名をドラッグしても入れ替えられます。</p>
       <ol className="order-list">
-        {keys.map((k, i) => (
-          <li key={k}>
-            <div className="row">
-              <span className="spacer">{label(k)}</span>
-              <button className="ghost small" disabled={i === 0} onClick={() => moveRow(i, -1)} aria-label="上へ">▲</button>
-              <button className="ghost small" disabled={i === keys.length - 1} onClick={() => moveRow(i, 1)} aria-label="下へ">▼</button>
-            </div>
-            {k.startsWith('c:') && (
-              <ol className="order-list inner">
-                {db.drivers.filter((d) => d.companyId === k.slice(2) && !d.ownRow).map((d, j, arr) => (
-                  <li key={d.id} className="row">
-                    <span className="spacer">{d.displayName}</span>
-                    <button className="ghost small" disabled={j === 0} onClick={() => moveInCompany(d.id, -1)} aria-label="上へ">▲</button>
-                    <button className="ghost small" disabled={j === arr.length - 1} onClick={() => moveInCompany(d.id, 1)} aria-label="下へ">▼</button>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </li>
-        ))}
+        {keys.map((k, i) => {
+          const rowId = `row:${k}`
+          const members = k.startsWith('c:') ? db.drivers.filter((d) => d.companyId === k.slice(2) && !d.ownRow) : []
+          return (
+            <li
+              key={k}
+              className={cls(rowId, 'order-item')}
+              draggable
+              onDragStart={(e) => { e.dataTransfer.setData('text/plain', rowId); e.dataTransfer.effectAllowed = 'move'; setDrag(rowId) }}
+              onDragEnd={end}
+              onDragOver={overHandler(rowId, drag.startsWith('row:') && drag !== rowId)}
+              onDrop={(e) => {
+                if (!drag.startsWith('row:')) return
+                e.preventDefault()
+                if (over && drag !== rowId) dropRow(drag.slice(4), k, over.after)
+                end()
+              }}
+            >
+              <div className="row">
+                <span className="grip" aria-hidden>⠿</span>
+                <span className="spacer">{label(k)}</span>
+                <button className="ghost small" disabled={i === 0} onClick={() => moveRow(i, -1)} aria-label="上へ">▲</button>
+                <button className="ghost small" disabled={i === keys.length - 1} onClick={() => moveRow(i, 1)} aria-label="下へ">▼</button>
+              </div>
+              {members.length > 0 && (
+                <ol className="order-list inner">
+                  {members.map((d, j, arr) => {
+                    const inId = `in:${d.id}`
+                    const dragged = drag.startsWith('in:') ? db.drivers.find((x) => x.id === drag.slice(3)) : undefined
+                    return (
+                      <li
+                        key={d.id}
+                        className={cls(inId, 'order-item inner-item')}
+                        draggable
+                        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData('text/plain', inId); e.dataTransfer.effectAllowed = 'move'; setDrag(inId) }}
+                        onDragEnd={(e) => { e.stopPropagation(); end() }}
+                        onDragOver={overHandler(inId, !!dragged && dragged.id !== d.id && dragged.companyId === d.companyId)}
+                        onDrop={(e) => {
+                          if (!drag.startsWith('in:')) return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          if (over && drag !== inId) dropInner(drag.slice(3), d.id, over.after)
+                          end()
+                        }}
+                      >
+                        <div className="row">
+                          <span className="grip" aria-hidden>⠿</span>
+                          <span className="spacer">{d.displayName}</span>
+                          <button className="ghost small" disabled={j === 0} onClick={() => moveInCompany(d.id, -1)} aria-label="上へ">▲</button>
+                          <button className="ghost small" disabled={j === arr.length - 1} onClick={() => moveInCompany(d.id, 1)} aria-label="下へ">▼</button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+            </li>
+          )
+        })}
       </ol>
     </section>
   )

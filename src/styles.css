@@ -206,9 +206,16 @@ tr.clickable { cursor: pointer; }
 .search-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto auto; gap: 8px; align-items: center; }
 .search-results { max-height: 240px; overflow: auto; border-top: 1px solid var(--line); }
 .search-results td { padding: 4px 8px; font-size: 13px; }
-.order-list { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
-.order-list li { padding: 2px 0; }
-.order-list.inner { margin-top: 4px; padding-left: 26px; color: var(--muted); }
+.order-list { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 560px; }
+.order-list .order-item { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: grab; }
+.order-list .order-item:hover { border-color: #b7c4dd; }
+.order-list .order-item.dragging { opacity: .45; }
+.order-list .order-item.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.order-list .order-item.drop-after { box-shadow: 0 3px 0 var(--primary); }
+.order-list .grip { color: #9aa3b5; font-size: 15px; line-height: 1; margin-right: 2px; }
+.order-list .order-item:hover > .row > .grip { color: var(--primary); }
+.order-list.inner { margin-top: 6px; padding-left: 26px; color: var(--muted); gap: 4px; }
+.order-list .inner-item { padding: 3px 8px; background: #f8fafc; }
 .job {
   color: #fff; border-radius: 4px; padding: 2px 5px; margin: 1px 0; font-size: 12px; line-height: 1.4;
   cursor: pointer; box-shadow: 0 1px 2px #0002; display: flex; gap: 3px; align-items: center; overflow: hidden; white-space: nowrap;
