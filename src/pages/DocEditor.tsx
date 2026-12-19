@@ -219,8 +219,8 @@ export const docTotals = (doc: BillingDoc, taxRate: number, reducedRate = 8) => 
 
 const TITLE = { invoice: '請求書', payment: '支払明細書' }
 const MIN_ROWS = 8
-/** 会社ロゴ（public/company-logo.svg。本物のロゴに差し替える） */
-const LOGO_SRC = `${import.meta.env.BASE_URL}company-logo.svg`
+/** 会社ロゴ（public/company-logo.png。差し替えるときは同じ名前で置き換える） */
+export const LOGO_SRC = `${import.meta.env.BASE_URL}company-logo.png`
 export const SEND_STATUSES: SendStatus[] = ['未送付', '送付済み', '保留']
 
 /** 帳票の日付欄：手入力（自由な書き方）と、📅 からカレンダーで選ぶ、の両方ができる */

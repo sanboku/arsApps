@@ -4,7 +4,7 @@ import type { Store } from '../store'
 import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
 import { Modal, NumInput } from '../components'
-import DocEditor, { SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
+import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
  * 雑貨（小売）部門。運送とは切り離して、商品の価格・請求先・請求書を管理する。
@@ -188,7 +188,7 @@ function PriceList({ store, clientId, onClose }: { store: Store; clientId: strin
             <div className="doc-toname"><span className="doc-name">{c.officialName || c.name}</span><span className="doc-hon">{c.honorific || '御中'}</span></div>
           </div>
           <div className="doc-from">
-            <img className="doc-logo" src={`${import.meta.env.BASE_URL}company-logo.svg`} alt="" />
+            <img className="doc-logo" src={LOGO_SRC} alt="" />
             <b>{s.companyName}</b>
             <div>〒{s.zip}</div>
             <div>{s.address}</div>

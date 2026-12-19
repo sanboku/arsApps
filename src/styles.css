@@ -151,7 +151,8 @@ tr.clickable { cursor: pointer; }
 /* login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--nav); }
 .login form { background: #fff; padding: 32px; border-radius: 12px; width: 100%; max-width: 360px; display: grid; gap: 12px; }
-.login h1 { margin: 0; }
+.login h1 { margin: 0; text-align: center; font-size: 20px; }
+.login form > p.muted:first-of-type { text-align: center; margin-top: -6px; }
 .login label { display: grid; gap: 4px; }
 
 /* home */
@@ -488,7 +489,8 @@ tr.row-off td { color: #b3b8cf; }
 .doc-to-hint { font-size: 10px; color: #64748b; margin: 1mm 0 0; }
 .doc-from { width: 68mm; font-size: 8.5pt; line-height: 1.5; }
 .doc-from b { font-size: 10.5pt; display: block; }
-.doc-logo { display: block; height: 11mm; max-width: 60mm; object-fit: contain; object-position: left; margin-bottom: 1.5mm; }
+.doc-logo { display: block; height: 12mm; max-width: 60mm; object-fit: contain; object-position: left; margin: 0 0 2mm -0.5mm; }
+.login-logo { display: block; width: 150px; margin: 0 auto 4px; }
 .doc-title { text-align: center; font-size: 16pt; letter-spacing: .4em; margin: 4mm 0 3mm; font-weight: 700; }
 .doc-sub { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; margin-bottom: 2.5mm; }
 .doc-lead { margin: 0; white-space: nowrap; }

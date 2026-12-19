@@ -19,6 +19,7 @@ export default function Login({ users, onLogin }: { users: User[]; onLogin: (nam
           else setErr('IDまたはパスワードが違います')
         }}
       >
+        <img className="login-logo" src={`${import.meta.env.BASE_URL}company-logo.png`} alt="ars" />
         <h1>arsApps</h1>
         <p className="muted">社内ポータル（サンプル版）</p>
         <label>ログインID<input value={id} onChange={(e) => setId(e.target.value)} autoFocus /></label>
