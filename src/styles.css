@@ -456,6 +456,8 @@ tr.row-off td { color: #b3b8cf; }
 .product-table input.num { width: 96px; }
 .product-table th.right { white-space: nowrap; }
 .product-table input.note { min-width: 200px; width: 100%; }
+.product-table input.variants, .add-product input.variants { width: 170px; }
+.product-table input:not(.num):not(.unit):not(.note):not(.variants) { min-width: 150px; }
 .product-table tr.no-price td { background: #fafbfd; }
 .product-table tr.no-price input:not(.num) { color: var(--muted); }
 .add-product { margin-top: 8px; }

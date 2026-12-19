@@ -201,6 +201,8 @@ export interface BillingDoc extends Stamped {
   lines: DocLine[]
   note: string
   edited: boolean
+  /** 単価・金額を税込で書く帳票（雑貨）。消費税は税込の合計から「うち消費税」として出す */
+  taxIncluded?: boolean
   /** 帳票を作った日（雑貨の「最終出荷日」に使う） */
   createdAt?: string
   /** 帳票作成画面の「新規作成」で作った帳票（受注案件一覧とは連動しない） */
@@ -306,7 +308,11 @@ export interface Product extends Stamped {
   name: string
   unit: string // 個・箱・袋 など
   reduced: boolean // 軽減税率（食品など）
-  priceByClient: Record<ID, number> // 請求先ごとの売値（税抜）。ない請求先は空欄
+  priceByClient: Record<ID, number> // 請求先ごとの価格（税込）。ない請求先は空欄
+  /** バリエーション（色など）。帳票の品名で「商品名（バリエーション）」として選べる。価格は商品で共通 */
+  variants?: string[]
+  /** 価格が税込で入っている（旧データの税抜の価格は読み込み時に税込に直す） */
+  taxIn?: boolean
   noteByClient?: Record<ID, string> // 請求先ごとの備考（自由記述）
   /** 旧：標準の売値（読み込み時に、売値が空の請求先へ移して消す） */
   price?: number

@@ -296,18 +296,30 @@ function seedRetail(): Pick<DB, 'retailClients' | 'products' | 'retailDocs'> {
       { id: 'g2', name: 'さくら雑貨', officialName: '株式会社さくら雑貨', honorific: '御中', zip: '220-0001', address: '神奈川県横浜市サンプル町 4-5-6' },
     ],
     products: [
-      { id: 'p1', name: 'マグカップ（白）', unit: '個', reduced: false, priceByClient: { g1: 550, g2: 600 } },
-      { id: 'p2', name: 'トートバッグ', unit: '個', reduced: false, priceByClient: { g1: 1100, g2: 1150 }, noteByClient: { g2: '春から新色あり' } },
-      { id: 'p3', name: 'ハンドタオル', unit: '枚', reduced: false, priceByClient: { g1: 400 } },
-      { id: 'p4', name: 'クッキー詰め合わせ', unit: '箱', reduced: true, priceByClient: { g1: 900, g2: 850 }, noteByClient: { g1: '賞味期限 製造から60日' } },
-      { id: 'p5', name: 'ドリップコーヒー（5袋入）', unit: '袋', reduced: true, priceByClient: { g2: 500 } },
+      { id: 'p1', name: 'マグカップ', unit: '個', reduced: false, priceByClient: { g1: 605, g2: 660 }, variants: ['白', '黒', 'ネイビー'], taxIn: true },
+      { id: 'p2', name: 'トートバッグ', unit: '個', reduced: false, priceByClient: { g1: 1210, g2: 1265 }, noteByClient: { g2: '春から新色あり' }, variants: ['生成り', 'ブラック'], taxIn: true },
+      { id: 'p3', name: 'ハンドタオル', unit: '枚', reduced: false, priceByClient: { g1: 440 }, taxIn: true },
+      { id: 'p4', name: 'クッキー詰め合わせ', unit: '箱', reduced: true, priceByClient: { g1: 972, g2: 918 }, noteByClient: { g1: '賞味期限 製造から60日' }, taxIn: true },
+      { id: 'p5', name: 'ドリップコーヒー（5袋入）', unit: '袋', reduced: true, priceByClient: { g2: 540 }, taxIn: true },
     ],
     retailDocs: [],
   }
 }
 
-/** 雑貨の商品の、その請求先への売値（未設定なら undefined） */
+/** 雑貨の商品の、その請求先への価格（税込。未設定なら undefined） */
 export const productPrice = (p: Product, clientId: string | null): number | undefined => (clientId ? p.priceByClient[clientId] : undefined)
+/** 帳票の品名に書く名前（バリエーションがあれば「商品名（バリエーション）」） */
+export const itemName = (p: Product, variant?: string) => (variant ? `${p.name}（${variant}）` : p.name)
+/** 帳票の品名から商品を探す（「商品名」または「商品名（バリエーション）」） */
+export function findProduct(products: Product[], text: string): { p: Product; variant?: string } | undefined {
+  const t = text.trim()
+  for (const p of products) {
+    if (p.name === t) return { p }
+    const v = p.variants?.find((x) => itemName(p, x) === t)
+    if (v) return { p, variant: v }
+  }
+  return undefined
+}
 
 // ---- 初期サンプルデータ ----
 const SEED_USERS: DB['users'] = [
@@ -442,6 +454,19 @@ const load = (): DB => {
         const { price: _drop, ...rest } = p
         void _drop
         return { ...rest, priceByClient: by }
+      })
+      // 雑貨：旧形式の税抜の価格は税込に直す（1円未満は四捨五入）
+      db.products = db.products.map((p) => {
+        if (p.taxIn) return p
+        const rate = p.reduced ? db.settings.reducedTaxRate ?? 8 : db.settings.taxRate
+        const by = Object.fromEntries(Object.entries(p.priceByClient).map(([k, v]) => [k, Math.round((v * (100 + rate)) / 100)]))
+        return { ...p, priceByClient: by, taxIn: true }
+      })
+      // 雑貨：旧形式の税抜の請求書は、単価・金額を税込に直して税込の帳票にする
+      db.retailDocs = db.retailDocs.map((d) => {
+        if (d.taxIncluded) return d
+        const inc = (v: number, reduced?: boolean) => Math.round((v * (100 + (reduced ? db.settings.reducedTaxRate ?? 8 : db.settings.taxRate))) / 100)
+        return { ...d, taxIncluded: true, lines: d.lines.map((l) => ({ ...l, price: l.price === undefined ? undefined : inc(l.price, l.reduced), amount: inc(l.amount, l.reduced) })) }
       })
       // 旧形式の「完了」チェックを状態（status）に移す
       db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
