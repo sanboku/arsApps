@@ -1,18 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { JOB_STATUS, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import { JOB_STATUS, monthDays, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { JobForm, Modal, NumInput, StopList } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
 /** 受注案件一覧（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
+/** 案件の種類での絞り込み */
+const matchType = (j: Job, t: string) =>
+  t === 'single' ? !j.seriesId : t === 'regular' ? !!j.seriesId && (j.seriesType ?? 'regular') === 'regular' : t === 'fixed' ? j.seriesType === 'fixed' : t === 'piece' ? !!j.piece : t === 'multi' ? !!j.groupId : true
+
 export default function Ledger({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [clientFilter, setClientFilter] = useState('')
   const [payeeFilter, setPayeeFilter] = useState('')
   const [doneFilter, setDoneFilter] = useState<'' | JobStatus | 'cancelAll'>('')
+  const [driverFilter, setDriverFilter] = useState('') // ドライバーID / 'none'（担当者未定）
+  const [typeFilter, setTypeFilter] = useState<'' | 'single' | 'regular' | 'fixed' | 'piece' | 'multi'>('')
+  const [q, setQ] = useState('') // 内容・備考の文字
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  // 月を変えたら日付の絞り込みは外す（別の月の日付が残らないように）
+  useEffect(() => { setFrom(''); setTo('') }, [month])
+  const filtered = !!(clientFilter || payeeFilter || doneFilter || driverFilter || typeFilter || q || from || to)
+  const clearFilters = () => { setClientFilter(''); setPayeeFilter(''); setDoneFilter(''); setDriverFilter(''); setTypeFilter(''); setQ(''); setFrom(''); setTo('') }
   const [editJob, setEditJob] = useState<Job | null>(null)
   const [entryFor, setEntryFor] = useState<{ caseId: string; driverId: string | null } | null>(null)
 
@@ -25,7 +38,13 @@ export default function Ledger({ store }: { store: Store }) {
   const jobs = monthJobs.filter((j) =>
     (!clientFilter || (j.clientId ?? 'none') === clientFilter) &&
     (!payeeFilter || (payee(j)?.key ?? 'none') === payeeFilter) &&
-    (!doneFilter || (doneFilter === 'cancelAll' ? isCancelled(j) : jobStatus(j) === doneFilter)))
+    (!doneFilter || (doneFilter === 'cancelAll' ? isCancelled(j) : jobStatus(j) === doneFilter)) &&
+    (!driverFilter || (j.driverId ?? 'none') === driverFilter) &&
+    (!typeFilter || matchType(j, typeFilter)) &&
+    (!q || `${routeText(j)} ${j.note} ${driver(j)?.displayName ?? ''} ${driver(j)?.fullName ?? ''}`.includes(q.trim())) &&
+    // 日付：期間と少しでも重なる案件（複数日の案件も含む）
+    (!from || jobEnd(j) >= from) &&
+    (!to || j.date <= to))
   const total = {
     bill: jobs.reduce((s, j) => s + j.billAmount, 0),
     pay: jobs.reduce((s, j) => s + j.payAmount, 0),
@@ -107,6 +126,25 @@ export default function Ledger({ store }: { store: Store }) {
       </div>
         <div className="card">
           <div className="row wrap ledger-tools">
+            <input className="ledger-q" placeholder="内容・備考・名前で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+            <label className="inline small">日付
+              <input type="date" value={from} min={`${month}-01`} max={monthDays(`${month}-01`).at(-1)} onChange={(e) => setFrom(e.target.value)} />
+              〜
+              <input type="date" value={to} min={`${month}-01`} max={monthDays(`${month}-01`).at(-1)} onChange={(e) => setTo(e.target.value)} />
+            </label>
+            <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)}>
+              <option value="">担当者：すべて</option>
+              {db.drivers.map((d) => <option key={d.id} value={d.id}>{d.displayName}</option>)}
+              <option value="none">（担当者未定）</option>
+            </select>
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
+              <option value="">種類：すべて</option>
+              <option value="single">スポット</option>
+              <option value="regular">定期案件</option>
+              <option value="fixed">固定業務</option>
+              <option value="piece">個配</option>
+              <option value="multi">複数台</option>
+            </select>
             <select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}>
               <option value="">請求先：すべて</option>
               {db.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -122,6 +160,10 @@ export default function Ledger({ store }: { store: Store }) {
               {JOB_STATUS_KEYS.map((k) => <option key={k} value={k}>{JOB_STATUS[k]}のみ</option>)}
               <option value="cancelAll">キャンセル（3種類すべて）</option>
             </select>
+            {filtered && <button className="ghost small" onClick={clearFilters}>絞り込みを解除</button>}
+          </div>
+          <div className="row wrap ledger-tools">
+            <span className="small muted">{filtered ? `絞り込み中：${jobs.length}件 / ${monthJobs.length}件` : `${monthJobs.length}件`}</span>
             <span className="spacer" />
             {!closed && jobs.some((j) => jobStatus(j) === 'open') && (
               <button className="ghost" onClick={() => {

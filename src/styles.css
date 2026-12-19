@@ -365,6 +365,8 @@ tr.clickable { cursor: pointer; }
 
 .badge-closed { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 13px; }
 .ledger-tools { margin-bottom: 6px; }
+.ledger-q { width: 200px; }
+.ledger-tools input[type='date'] { width: 140px; }
 .ledger td { vertical-align: middle; padding: 3px 6px; }
 .ledger th { white-space: nowrap; }
 .ledger input.num { width: 96px; padding: 3px 6px; }
