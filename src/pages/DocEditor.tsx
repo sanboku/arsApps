@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import * as XLSX from 'xlsx'
-import { addDays, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
-import type { BillingDoc, DB, DocLine, Job, SendStatus, Settings } from '../types'
+import { addDays, productPrice, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
+import type { BillingDoc, DB, DocLine, Job, Product, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
 export function partyJobs(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string) {
@@ -83,6 +83,11 @@ export function recipientOf(db: DB, kind: BillingDoc['kind'], partyKey: string) 
 }
 /** 帳票に、いま登録されている宛名を入れる */
 export const withRecipient = (db: DB, doc: BillingDoc): BillingDoc => {
+  if (doc.partyKey.startsWith('retail:')) {
+    // 雑貨の請求先
+    const c = db.retailClients.find((x) => `retail:${x.id}` === doc.partyKey)
+    return c ? { ...doc, toName: c.officialName || c.name, honorific: c.honorific || '御中', toZip: c.zip ?? '', toAddress: c.address ?? '' } : doc
+  }
   const to = recipientOf(db, doc.kind, doc.partyKey)
   return { ...doc, toName: to.name, honorific: to.honorific, toZip: to.zip, toAddress: to.address }
 }
@@ -147,8 +152,12 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
 
 /** 次の帳票番号（例：202612-S004）。その月・種類の番号の最大＋1 */
 export function nextDocNumber(db: DB, month: string, kind: BillingDoc['kind']) {
-  const prefix = `${month.replace('-', '')}-${kind === 'invoice' ? 'S' : 'P'}`
-  const max = db.docs.filter((d) => d.number.startsWith(prefix)).reduce((m, d) => Math.max(m, parseInt(d.number.slice(prefix.length), 10) || 0), 0)
+  return nextNumber(db.docs, month, kind === 'invoice' ? 'S' : 'P')
+}
+/** 帳票番号の続き番号（docs の中で「YYYYMM-記号」から始まる番号の最大＋1） */
+export function nextNumber(docs: BillingDoc[], month: string, mark: string) {
+  const prefix = `${month.replace('-', '')}-${mark}`
+  const max = docs.filter((d) => d.number.startsWith(prefix)).reduce((m, d) => Math.max(m, parseInt(d.number.slice(prefix.length), 10) || 0), 0)
   return `${prefix}${String(max + 1).padStart(3, '0')}`
 }
 /**
@@ -176,20 +185,28 @@ export function duplicateDoc(db: DB, src: BillingDoc, month: string, partyKey: s
   }
 }
 /** 入金期日・お支払予定日の初期値（翌月末） */
-const defaultDue = (month: string) => monthDays(addDays(monthDays(`${month}-01`).at(-1)!, 1)).at(-1)!
+export const defaultDue = (month: string) => monthDays(addDays(monthDays(`${month}-01`).at(-1)!, 1)).at(-1)!
 /** 数量と単価が両方入っている行（金額は自動計算） */
 const autoAmount = (l: DocLine) => l.qty !== undefined && l.price !== undefined
 const numOrUndef = (v: string) => (v === '' ? undefined : +v)
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`
 
-/** 合計。立替金は税込の実費なので消費税の対象外として最後に足す */
-export const docTotals = (doc: BillingDoc, taxRate: number) => {
-  const subtotal = doc.lines.reduce((s, l) => s + (l.amount || 0), 0)
-  const tax = doc.noTax ? 0 : Math.floor((subtotal * taxRate) / 100)
+/**
+ * 合計。消費税は税率ごと（標準／軽減）に対象額を合計してから計算する（1円未満切り捨て）。
+ * 立替金は税込の実費なので消費税の対象外として最後に足す。
+ */
+export const docTotals = (doc: BillingDoc, taxRate: number, reducedRate = 8) => {
+  const sum = (ls: DocLine[]) => ls.reduce((s, l) => s + (l.amount || 0), 0)
+  const sub10 = sum(doc.lines.filter((l) => !l.reduced))
+  const sub8 = sum(doc.lines.filter((l) => l.reduced))
+  const subtotal = sub10 + sub8
+  const tax10 = doc.noTax ? 0 : Math.floor((sub10 * taxRate) / 100)
+  const tax8 = doc.noTax ? 0 : Math.floor((sub8 * reducedRate) / 100)
+  const tax = tax10 + tax8
   const advance = doc.lines.reduce((s, l) => s + (l.advance || 0), 0)
   // 立替金（税込）に含まれる消費税（参考表示。合計には足さない）
   const advanceTax = Math.floor((advance * taxRate) / (100 + taxRate))
-  return { subtotal, tax, advance, advanceTax, total: subtotal + tax + advance }
+  return { subtotal, sub10, sub8, tax10, tax8, tax, advance, advanceTax, total: subtotal + tax + advance }
 }
 
 const TITLE = { invoice: '請求書', payment: '支払明細書' }
@@ -226,11 +243,13 @@ const ymdJa = (s: string) => (s ? `${s.slice(0, 4)}年${+s.slice(5, 7)}月${+s.s
  * 帳票の編集画面。A4の見た目のまま直接書き換えられ、「印刷・PDF保存」でPDFにできる。
  * 印刷時は画面の他の部分を隠して帳票だけを出す（styles.css の body.doc-open）。
  */
-export default function DocEditor({ doc, settings, onChange, onRegenerate, onDuplicate, onClose }: {
+export default function DocEditor({ doc, settings, onChange, onRegenerate, onDuplicate, retail, onClose }: {
   doc: BillingDoc
   settings: Settings
   onChange: (doc: BillingDoc) => void
   onRegenerate?: () => void
+  /** 雑貨の帳票：商品名を入れると売値・単位・税率を自動で入れる */
+  retail?: { products: Product[]; clientId: string }
   onDuplicate?: () => void
   onClose: () => void
 }) {
@@ -246,7 +265,17 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
       const n = { ...l, ...patch }
       return autoAmount(n) ? { ...n, amount: Math.round(n.qty! * n.price!) } : n
     }))
-  const { subtotal, tax, advance, advanceTax, total } = docTotals(doc, settings.taxRate)
+  const reducedRate = settings.reducedTaxRate ?? 8
+  const { subtotal, sub10, sub8, tax10, tax8, tax, advance, advanceTax, total } = docTotals(doc, settings.taxRate, reducedRate)
+  // 軽減税率の行があるとき（雑貨は常に）、内訳を税率ごとに分けて出す
+  const splitTax = !!retail || sub8 !== 0 || doc.lines.some((l) => l.reduced)
+  /** 雑貨：品名が登録済みの商品と同じになったら、売値・単位・税率を入れる（数量が空なら1） */
+  const setItemName = (i: number, text: string) => {
+    const p = retail?.products.find((x) => x.name === text.trim())
+    if (!p) return setLine(i, { text })
+    const l = doc.lines[i]
+    setLine(i, { text, unit: p.unit, price: productPrice(p, retail!.clientId), reduced: p.reduced, qty: l.qty ?? 1 })
+  }
   const isInvoice = doc.kind === 'invoice'
   const due = doc.dueDate ?? defaultDue(doc.month)
   // 明細の行が少ないときは空の行で埋めて、表の形をそろえる
@@ -260,11 +289,13 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
       [doc.toAddress, '', `${isInvoice ? '請求日' : '発行日'} ${ymdJa(doc.issueDate)}`],
       ['', '', `${isInvoice ? '入金期日' : 'お支払予定日'} ${ymdJa(due)}`],
       [],
-      ['日付', '摘要', '数量', '単位', '単価', '立替金（税込）', '金額（税抜）'],
-      ...doc.lines.map((l) => [l.date, l.text, l.qty ?? '', l.unit ?? '', l.price ?? '', l.advance || '', l.amount]),
+      ['日付', retail ? '品名' : '摘要', '数量', '単位', '単価', retail ? '税率' : '立替金（税込）', '金額（税抜）'],
+      ...doc.lines.map((l) => [l.date, l.text, l.qty ?? '', l.unit ?? '', l.price ?? '', retail ? `${l.reduced ? reducedRate : settings.taxRate}%` : l.advance || '', l.amount]),
       [],
       ['', '小計（税抜）', '', '', '', '', subtotal],
-      ['', doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`, '', '', '', '', tax],
+      ...(splitTax
+        ? [['', `${settings.taxRate}%対象（税抜）`, '', '', '', '', sub10], ['', `${settings.taxRate}%消費税`, '', '', '', '', tax10], ['', `${reducedRate}%対象（税抜）`, '', '', '', '', sub8], ['', `${reducedRate}%消費税`, '', '', '', '', tax8]]
+        : [['', doc.noTax ? '消費税' : `消費税（${settings.taxRate}%）`, '', '', '', '', tax]]),
       ['', '立替金（税込）', '', '', '', '', advance],
       ...(advance ? [['', `　うち消費税相当額（${settings.taxRate}%）`, '', '', '', '', advanceTax]] : []),
       ['', '合計', '', '', '', '', total],
@@ -321,7 +352,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
                 <span className="doc-hon">{doc.honorific}</span>
               </div>
             </div>
-            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'}>「{isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
+            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={retail ? '#retailClients' : isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'}>「{retail ? '雑貨 › 請求先管理' : isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
           </div>
           <div className="doc-from">
             <img className="doc-logo" src={LOGO_SRC} alt="" />
@@ -377,14 +408,18 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
         </div>
 
         <table className="doc-lines">
-          <thead><tr><th className="c-date">日付</th><th>摘要</th><th className="c-qty">数量</th><th className="c-unit">単位</th><th className="c-price">単価</th><th className="c-amt">立替金（税込）</th><th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
+          <thead><tr><th className="c-date">日付</th><th>{retail ? '品名' : '摘要'}</th><th className="c-qty">数量</th><th className="c-unit">単位</th><th className="c-price">単価</th>{retail ? <th className="c-tax">税率</th> : <th className="c-amt">立替金（税込）</th>}<th className="c-amt">金額（税抜）</th><th className="no-print c-del"></th></tr></thead>
           <tbody>
             {doc.lines.map((l, i) => (
               <tr key={i}>
                 <td><DateCell value={l.date} onChange={(v) => setLine(i, { date: v })} /></td>
                 <td>
                   {/* 長い内容も折り返して全部見えるように（印刷は下の文字で出す） */}
-                  <textarea className="line-text no-print" rows={1} value={l.text} onChange={(e) => setLine(i, { text: e.target.value.replace(/\n/g, ' ') })} />
+                  {retail ? (
+                    <input className="no-print" list="doc-products" value={l.text} placeholder="商品名を入れると金額が入ります" onChange={(e) => setItemName(i, e.target.value)} />
+                  ) : (
+                    <textarea className="line-text no-print" rows={1} value={l.text} onChange={(e) => setLine(i, { text: e.target.value.replace(/\n/g, ' ') })} />
+                  )}
                   <span className="print-only line-text-print">{l.text}</span>
                 </td>
                 <td>
@@ -399,10 +434,20 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
                   <NumInput className="amt no-print" value={l.price ?? ''} onChange={(e) => setLine(i, { price: numOrUndef(e.target.value) })} />
                   <span className="print-only amt">{l.price !== undefined ? l.price.toLocaleString() : ''}</span>
                 </td>
-                <td>
-                  <NumInput className="amt no-print" value={l.advance || ''} onChange={(e) => setLine(i, { advance: +e.target.value })} />
-                  <span className="print-only amt">{l.advance ? l.advance.toLocaleString() : ''}</span>
-                </td>
+                {retail ? (
+                  <td className="c-tax">
+                    <select className="no-print" value={l.reduced ? 'r' : 's'} onChange={(e) => setLine(i, { reduced: e.target.value === 'r' || undefined })}>
+                      <option value="s">{settings.taxRate}%</option>
+                      <option value="r">{reducedRate}%※</option>
+                    </select>
+                    <span className="print-only">{l.reduced ? `${reducedRate}%※` : `${settings.taxRate}%`}</span>
+                  </td>
+                ) : (
+                  <td>
+                    <NumInput className="amt no-print" value={l.advance || ''} onChange={(e) => setLine(i, { advance: +e.target.value })} />
+                    <span className="print-only amt">{l.advance ? l.advance.toLocaleString() : ''}</span>
+                  </td>
+                )}
                 <td>
                   <NumInput className="amt no-print" value={l.amount} disabled={autoAmount(l)} title={autoAmount(l) ? '数量×単価で自動計算されます（直接入れるときは数量か単価を空欄に）' : undefined} onChange={(e) => setLine(i, { amount: +e.target.value })} />
                   <span className="print-only amt">{l.amount.toLocaleString()}</span>
@@ -415,13 +460,30 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
             ))}
           </tbody>
         </table>
-        <button className="link no-print" onClick={() => set('lines', [...doc.lines, { date: '', text: '', advance: 0, amount: 0 }])}>＋ 行を追加（待機料・値引き・立替金など）</button>
+        <button className="link no-print" onClick={() => set('lines', [...doc.lines, { date: '', text: '', advance: 0, amount: 0 }])}>{retail ? '＋ 行を追加' : '＋ 行を追加（待機料・値引き・立替金など）'}</button>
+        {retail && (
+          <datalist id="doc-products">
+            {retail.products.map((p) => <option key={p.id} value={p.name}>{`${productPrice(p, retail.clientId).toLocaleString()}円／${p.unit}${p.reduced ? '（軽減税率）' : ''}`}</option>)}
+          </datalist>
+        )}
+        {splitTax && doc.lines.some((l) => l.reduced) && <p className="doc-reduced-note">※印は軽減税率（{reducedRate}%）対象です。</p>}
 
         <div className="doc-end">
           <table className="doc-breakdown">
             <tbody>
-              <tr><th rowSpan={2}>内訳</th><td>{doc.noTax ? '消費税の対象外' : `${settings.taxRate}%対象（税抜）`}</td><td className="r">{subtotal.toLocaleString()}円</td></tr>
-              <tr><td>{doc.noTax ? '消費税' : `${settings.taxRate}%消費税`}</td><td className="r">{tax.toLocaleString()}円</td></tr>
+              {splitTax && !doc.noTax ? (
+                <>
+                  <tr><th rowSpan={4}>内訳</th><td>{settings.taxRate}%対象（税抜）</td><td className="r">{sub10.toLocaleString()}円</td></tr>
+                  <tr><td>{settings.taxRate}%消費税</td><td className="r">{tax10.toLocaleString()}円</td></tr>
+                  <tr><td>{reducedRate}%対象（税抜）※</td><td className="r">{sub8.toLocaleString()}円</td></tr>
+                  <tr><td>{reducedRate}%消費税</td><td className="r">{tax8.toLocaleString()}円</td></tr>
+                </>
+              ) : (
+                <>
+                  <tr><th rowSpan={2}>内訳</th><td>{doc.noTax ? '消費税の対象外' : `${settings.taxRate}%対象（税抜）`}</td><td className="r">{subtotal.toLocaleString()}円</td></tr>
+                  <tr><td>{doc.noTax ? '消費税' : `${settings.taxRate}%消費税`}</td><td className="r">{tax.toLocaleString()}円</td></tr>
+                </>
+              )}
               {advance > 0 && (
                 <>
                   <tr><th rowSpan={2}>立替金</th><td>税込（実費）</td><td className="r">{advance.toLocaleString()}円</td></tr>

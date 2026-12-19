@@ -183,6 +183,7 @@ export interface DocLine {
   price?: number // 単価（税抜）
   advance?: number // 立替金（税込）
   amount: number // 金額（税抜）
+  reduced?: boolean // 軽減税率の対象（雑貨の食品など）
 }
 export interface BillingDoc extends Stamped {
   id: ID
@@ -222,6 +223,7 @@ export interface Settings extends Stamped {
   invoiceNo: string // 適格請求書発行事業者 登録番号
   bank: string // 振込先
   taxRate: number // %
+  reducedTaxRate?: number // 軽減税率（%）。未設定なら8
 }
 
 /** 案件ではないメモ用カード */
@@ -279,6 +281,26 @@ export interface DB {
   users: User[]
   /** 最後に変更した人と日時（データ全体） */
   lastEdit?: { by: string; at: string }
+  /** 雑貨（小売）部門。運送とは切り離して管理する */
+  retailClients: RetailClient[]
+  products: Product[]
+  retailDocs: BillingDoc[]
   /** 予定表の行の並び順（"d:ドライバーID" / "c:会社ID"）。会社内の並びは drivers の配列順 */
   rowOrder?: string[]
+}
+
+/** 雑貨の請求先（運送の請求先とは別） */
+export interface RetailClient extends Stamped, PartyInfo {
+  id: ID
+  name: string // 略称
+}
+
+/** 雑貨の商品。売値は請求先ごとに設定でき、未設定の請求先には標準の売値を使う */
+export interface Product extends Stamped {
+  id: ID
+  name: string
+  unit: string // 個・箱・袋 など
+  reduced: boolean // 軽減税率（食品など）
+  price: number // 標準の売値（税抜）
+  priceByClient: Record<ID, number> // 請求先ごとの売値（税抜）
 }

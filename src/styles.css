@@ -451,6 +451,10 @@ tr.row-off td { color: #b3b8cf; }
 .chart-table td, .chart-table th { font-size: 12.5px; padding: 6px 8px; }
 .seg button:disabled { opacity: 1; cursor: default; }
 .client-table input { min-width: 120px; width: 100%; }
+.product-table input:not(.num):not(.unit) { min-width: 180px; width: 100%; }
+.product-table input.unit, .row input.unit { width: 60px; }
+.product-table input.num { width: 96px; }
+.product-table th.right { white-space: nowrap; }
 .client-table input.zip { min-width: 90px; width: 90px; }
 .client-table input[type='color'] { min-width: 0; width: 36px; }
 
@@ -506,6 +510,9 @@ tr.row-off td { color: #b3b8cf; }
 .doc-lines .c-unit { width: 10mm; text-align: center; }
 .doc-lines .c-price { width: 18mm; }
 .doc-lines input.unit-input { text-align: center; }
+.doc-lines .c-tax { width: 19mm; text-align: center; }
+.doc-lines td.c-tax select { width: 100%; padding: 1px 2px; font: inherit; border: none; background: transparent; }
+.doc-reduced-note { font-size: 8.5pt; margin: 1.5mm 0 0; }
 .doc-lines input.amt:disabled { background: none; color: inherit; opacity: 1; cursor: default; }
 .doc-lines .c-del { width: 8mm; border: none; background: none; }
 .doc-lines td.no-print { border: none; }

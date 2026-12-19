@@ -428,6 +428,7 @@ function SettingsTab({ store }: { store: Store }) {
         <label className="field"><span>住所</span><input value={s.address} onChange={(e) => set('address', e.target.value)} /></label>
         <label className="field"><span>登録番号（インボイス）</span><input value={s.invoiceNo} onChange={(e) => set('invoiceNo', e.target.value)} placeholder="T から始まる13桁" /></label>
         <label className="field"><span>消費税率(%)</span><NumInput min={0} value={s.taxRate} onChange={(e) => set('taxRate', +e.target.value)} /></label>
+        <label className="field"><span>軽減税率(%)（雑貨の食品など）</span><NumInput min={0} value={s.reducedTaxRate ?? 8} onChange={(e) => set('reducedTaxRate', +e.target.value)} /></label>
       </div>
       <label className="field"><span>振込先（請求書に印字）</span><input value={s.bank} onChange={(e) => set('bank', e.target.value)} /></label>
     </div>

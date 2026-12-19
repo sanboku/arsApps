@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import JapaneseHolidays from 'japanese-holidays'
-import type { DB, Driver, Job, JobStatus, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
+import type { DB, Driver, Job, JobStatus, Product, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
 
 // ---- 日付ユーティリティ（ローカル日付を YYYY-MM-DD で扱う） ----
 export const ymd = (d: Date) =>
@@ -204,6 +204,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invoiceNo: 'T0000000000000',
   bank: '〇〇銀行 〇〇支店 普通 1234567 カ）サンプルウンソウ',
   taxRate: 10,
+  reducedTaxRate: 8,
 }
 
 export const WEEKDAYS_MON_FIRST = [1, 2, 3, 4, 5, 6, 0]
@@ -287,6 +288,27 @@ function stampChanges(prev: DB, next: DB, by: string | null): DB {
   return out as unknown as DB
 }
 
+// ---- 雑貨（小売）のサンプル ----
+function seedRetail(): Pick<DB, 'retailClients' | 'products' | 'retailDocs'> {
+  return {
+    retailClients: [
+      { id: 'g1', name: 'みどり商店', officialName: '有限会社みどり商店', honorific: '御中', zip: '150-0001', address: '東京都渋谷区サンプル 1-2-3' },
+      { id: 'g2', name: 'さくら雑貨', officialName: '株式会社さくら雑貨', honorific: '御中', zip: '220-0001', address: '神奈川県横浜市サンプル町 4-5-6' },
+    ],
+    products: [
+      { id: 'p1', name: 'マグカップ（白）', unit: '個', reduced: false, price: 600, priceByClient: { g1: 550 } },
+      { id: 'p2', name: 'トートバッグ', unit: '個', reduced: false, price: 1200, priceByClient: { g1: 1100, g2: 1150 } },
+      { id: 'p3', name: 'ハンドタオル', unit: '枚', reduced: false, price: 400, priceByClient: {} },
+      { id: 'p4', name: 'クッキー詰め合わせ', unit: '箱', reduced: true, price: 900, priceByClient: { g2: 850 } },
+      { id: 'p5', name: 'ドリップコーヒー（5袋入）', unit: '袋', reduced: true, price: 500, priceByClient: {} },
+    ],
+    retailDocs: [],
+  }
+}
+
+/** 雑貨の商品の、その請求先への売値（請求先ごとの売値がなければ標準の売値） */
+export const productPrice = (p: Product, clientId: string | null) => (clientId && clientId in p.priceByClient ? p.priceByClient[clientId] : p.price)
+
 // ---- 初期サンプルデータ ----
 const SEED_USERS: DB['users'] = [
   { id: 'u1', loginId: 'admin', password: 'password', name: '事務所 管理者' },
@@ -343,6 +365,7 @@ function seed(): DB {
     closedMonths: [],
     docs: [],
     settings: DEFAULT_SETTINGS,
+    ...seedRetail(),
     leaves: [],
     memos: [
       { id: uid(), date: today(), driverId: null, time: '', text: 'A物流より12月の増便の打診あり', color: '#fde68a' },
@@ -410,7 +433,7 @@ const load = (): DB => {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       // 後から追加した項目は既定値で補う
-      const db: DB = { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, users: SEED_USERS, ...JSON.parse(raw) }
+      const db: DB = { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, users: SEED_USERS, ...seedRetail(), ...JSON.parse(raw) }
       // 旧形式の「完了」チェックを状態（status）に移す
       db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
       return db

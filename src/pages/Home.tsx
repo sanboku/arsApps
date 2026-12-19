@@ -15,6 +15,9 @@ const TILES = [
   { key: 'vehicles', title: '車両管理', desc: '車検・修理・貸出' },
   { key: 'settings', title: '自社情報', desc: '帳票の発行元・振込先' },
   { key: 'users', title: 'アカウント', desc: 'ログインする人と最終更新者の名前' },
+  { key: 'retailRates', title: '雑貨：単価管理', desc: '商品ごと・請求先ごとの売値' },
+  { key: 'retailDocs', title: '雑貨：帳票作成', desc: '雑貨の請求書（軽減税率対応）' },
+  { key: 'retailClients', title: '雑貨：請求先管理', desc: '雑貨の請求先' },
 ]
 
 export default function Home({ store }: { store: Store }) {

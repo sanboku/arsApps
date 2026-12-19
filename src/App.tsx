@@ -13,6 +13,7 @@ import EmployeeSalesPage from './pages/EmployeeSales'
 import Charts from './pages/Charts'
 import Vehicles from './pages/Vehicles'
 import Users from './pages/Users'
+import { RetailClientsPage, RetailDocsPage, RetailRatesPage } from './pages/Retail'
 
 const PAGES = {
   home: { label: 'トップ', C: Home },
@@ -29,6 +30,9 @@ const PAGES = {
   vehicles: { label: '車両管理', C: Vehicles },
   settings: { label: '自社情報', C: SettingsPage },
   users: { label: 'アカウント', C: Users },
+  retailRates: { label: '単価管理', C: RetailRatesPage },
+  retailDocs: { label: '帳票作成', C: RetailDocsPage },
+  retailClients: { label: '請求先管理', C: RetailClientsPage },
 } as const
 export type PageKey = keyof typeof PAGES
 
@@ -37,6 +41,7 @@ const GROUPS: { label: string; pages: PageKey[] }[] = [
   { label: '日々の業務', pages: ['schedule'] },
   { label: '経理', pages: ['ledger', 'monthly', 'rates', 'docs', 'employee', 'charts'] },
   { label: '登録・管理', pages: ['drivers', 'companies', 'clients', 'vehicles', 'settings', 'users'] },
+  { label: '雑貨', pages: ['retailRates', 'retailDocs', 'retailClients'] },
 ]
 const groupOf = (p: PageKey) => GROUPS.find((g) => g.pages.includes(p))
 /** 左メニューの中の小さなまとまり（親の名前の下に、子の画面を少し下げて並べる）。パンくずリストにも出す */

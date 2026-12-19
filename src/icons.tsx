@@ -92,6 +92,11 @@ export const ICONS: Record<string, ReactNode> = {
     </>
   ),
 }
+// 雑貨の画面は運送の同じ役割のアイコンを使う
+ICONS.retailRates = ICONS.rates
+ICONS.retailDocs = ICONS.docs
+ICONS.retailClients = ICONS.clients
+
 export const Icon = ({ name }: { name: string }) => (
   <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     {ICONS[name]}
