@@ -487,9 +487,10 @@ tr.row-off td { color: #b3b8cf; }
 .doc-toname .doc-name { flex: 1; }
 .doc-toname .doc-hon { flex-shrink: 0; font-weight: 400; font-size: 11pt; }
 .doc-to-hint { font-size: 10px; color: #64748b; margin: 1mm 0 0; }
-.doc-from { width: 68mm; font-size: 8.5pt; line-height: 1.5; }
+.doc-from { display: flex; align-items: flex-start; gap: 4mm; font-size: 8.5pt; line-height: 1.5; }
+.doc-from-info { white-space: nowrap; }
 .doc-from b { font-size: 10.5pt; display: block; }
-.doc-logo { display: block; height: 12mm; max-width: 60mm; object-fit: contain; object-position: left; margin: 0 0 2mm -0.5mm; }
+.doc-logo { display: block; flex-shrink: 0; height: 11mm; width: auto; max-width: 30mm; object-fit: contain; margin-top: .5mm; }
 .login-logo { display: block; width: 150px; margin: 0 auto 4px; }
 .doc-title { text-align: center; font-size: 16pt; letter-spacing: .4em; margin: 4mm 0 3mm; font-weight: 700; }
 .doc-sub { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; margin-bottom: 2.5mm; }

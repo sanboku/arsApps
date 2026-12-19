@@ -187,12 +187,15 @@ function PriceList({ store, clientId, onClose }: { store: Store; clientId: strin
             <div className="doc-addr">{c.address}</div>
             <div className="doc-toname"><span className="doc-name">{c.officialName || c.name}</span><span className="doc-hon">{c.honorific || '御中'}</span></div>
           </div>
+          {/* 自社の情報（左）とロゴ（右）を横に並べる */}
           <div className="doc-from">
+            <div className="doc-from-info">
+              <b>{s.companyName}</b>
+              <div>〒{s.zip}</div>
+              <div>{s.address}</div>
+              <div>TEL {s.tel}</div>
+            </div>
             <img className="doc-logo" src={LOGO_SRC} alt="" />
-            <b>{s.companyName}</b>
-            <div>〒{s.zip}</div>
-            <div>{s.address}</div>
-            <div>TEL {s.tel}</div>
           </div>
         </div>
         <h1 className="doc-title">価 格 表</h1>

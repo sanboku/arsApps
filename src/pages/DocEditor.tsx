@@ -366,12 +366,15 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
             </div>
             <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={retail ? '#retailClients' : isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'}>「{retail ? '雑貨 › 請求先管理' : isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
           </div>
+          {/* 自社の情報（左）とロゴ（右）を横に並べる */}
           <div className="doc-from">
+            <div className="doc-from-info">
+              <b>{settings.companyName}</b>
+              <div>〒{settings.zip}</div>
+              <div>{settings.address}</div>
+              <div>TEL {settings.tel}</div>
+            </div>
             <img className="doc-logo" src={LOGO_SRC} alt="" />
-            <b>{settings.companyName}</b>
-            <div>〒{settings.zip}</div>
-            <div>{settings.address}</div>
-            <div>TEL {settings.tel}</div>
           </div>
         </div>
 
