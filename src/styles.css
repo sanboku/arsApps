@@ -523,7 +523,11 @@ tr.row-off td { color: #b3b8cf; }
 .doc-lines td.c-tax select { width: 100%; padding: 1px 2px; font: inherit; border: none; background: transparent; }
 .doc-reduced-note { font-size: 8.5pt; margin: 1.5mm 0 0; }
 .doc-lines input.amt:disabled { background: none; color: inherit; opacity: 1; cursor: default; }
-.doc-lines .c-del { width: 8mm; border: none; background: none; }
+.doc-lines .c-del { width: 17mm; border: none; background: none; }
+.doc-lines td.row-btns { white-space: nowrap; padding-left: 4px; }
+.doc-lines td.row-btns button { padding: 2px 7px; min-width: 26px; }
+.doc-lines td.row-btns .add-line { color: var(--primary); border-color: #bfd3f2; font-weight: 700; margin-right: 3px; }
+.doc-row-hint { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: 11px; color: #64748b; margin: 1.5mm 0 0; }
 .doc-lines td.no-print { border: none; }
 .doc-lines input.amt { text-align: right; }
 .doc-lines span.amt { text-align: right; padding: 0 2px; }

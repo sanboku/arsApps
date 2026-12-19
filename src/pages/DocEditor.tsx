@@ -284,6 +284,8 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
     const l = doc.lines[i]
     setLine(i, { text, unit: hit.p.unit, price: productPrice(hit.p, retail!.clientId), reduced: hit.p.reduced, qty: l.qty ?? 1 })
   }
+  /** 指定の位置に空の行を入れる */
+  const insertLine = (at: number) => set('lines', [...doc.lines.slice(0, at), { date: '', text: '', advance: 0, amount: 0 }, ...doc.lines.slice(at)])
   const inc = !!doc.taxIncluded // 税込の帳票（雑貨）
   const tx = inc ? '税込' : '税抜'
   const isInvoice = doc.kind === 'invoice'
@@ -462,15 +464,22 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
                   <NumInput className="amt no-print" value={l.amount} disabled={autoAmount(l)} title={autoAmount(l) ? '数量×単価で自動計算されます（直接入れるときは数量か単価を空欄に）' : undefined} onChange={(e) => setLine(i, { amount: +e.target.value })} />
                   <span className="print-only amt">{l.amount.toLocaleString()}</span>
                 </td>
-                <td className="no-print"><button className="ghost small" title="この行を削除" onClick={() => set('lines', doc.lines.filter((_, j) => j !== i))}>×</button></td>
+                <td className="no-print row-btns">
+                  <button className="ghost small add-line" title="この行の下に行を追加" aria-label="この行の下に行を追加" onClick={() => insertLine(i + 1)}>＋</button>
+                  <button className="ghost small" title="この行を削除" aria-label="この行を削除" onClick={() => set('lines', doc.lines.filter((_, j) => j !== i))}>×</button>
+                </td>
               </tr>
             ))}
             {Array.from({ length: blankRows }, (_, i) => (
-              <tr key={`blank-${i}`} className="blank"><td /><td /><td /><td /><td /><td /><td /><td className="no-print" /></tr>
+              <tr key={`blank-${i}`} className="blank">
+                <td /><td /><td /><td /><td /><td /><td />
+                {/* 明細が1行もないときは、最初の空の行から追加できるように */}
+                <td className="no-print row-btns">{i === 0 && doc.lines.length === 0 && <button className="ghost small add-line" title="行を追加" aria-label="行を追加" onClick={() => insertLine(0)}>＋</button>}</td>
+              </tr>
             ))}
           </tbody>
         </table>
-        <button className="link no-print" onClick={() => set('lines', [...doc.lines, { date: '', text: '', advance: 0, amount: 0 }])}>{retail ? '＋ 行を追加' : '＋ 行を追加（待機料・値引き・立替金など）'}</button>
+        <p className="doc-row-hint no-print">各行の右の「＋」でその下に行を追加、「×」で削除します{retail ? '' : '（待機料・値引き・立替金などの行も追加できます）'}。</p>
         {retail && (
           <datalist id="doc-products">
             {retail.products.flatMap((p) => {

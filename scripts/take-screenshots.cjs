@@ -133,7 +133,7 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
     const row = (i) => p.locator('.doc-lines tbody tr').nth(i)
     await row(0).locator('input[list]').fill('マグカップ（白）')
     await row(0).locator('input.amt').nth(0).fill('10')
-    await p.click('text=＋ 行を追加')
+    await row(0).locator('button.add-line').click()
     await row(1).locator('input[list]').fill('クッキー詰め合わせ')
     await row(1).locator('input.amt').nth(0).fill('4')
     await row(1).locator('input.amt').nth(0).blur()
