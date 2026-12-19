@@ -463,7 +463,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
         <button className="link no-print" onClick={() => set('lines', [...doc.lines, { date: '', text: '', advance: 0, amount: 0 }])}>{retail ? '＋ 行を追加' : '＋ 行を追加（待機料・値引き・立替金など）'}</button>
         {retail && (
           <datalist id="doc-products">
-            {retail.products.map((p) => <option key={p.id} value={p.name}>{`${productPrice(p, retail.clientId).toLocaleString()}円／${p.unit}${p.reduced ? '（軽減税率）' : ''}`}</option>)}
+            {retail.products.map((p) => { const pr = productPrice(p, retail.clientId); return <option key={p.id} value={p.name}>{`${pr !== undefined ? `${pr.toLocaleString()}円` : '売値未設定'}／${p.unit}${p.reduced ? '（軽減税率）' : ''}`}</option> })}
           </datalist>
         )}
         {splitTax && doc.lines.some((l) => l.reduced) && <p className="doc-reduced-note">※印は軽減税率（{reducedRate}%）対象です。</p>}

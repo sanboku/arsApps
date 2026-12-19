@@ -20,12 +20,11 @@ export default function Ledger({ store }: { store: Store }) {
   const [driverFilter, setDriverFilter] = useState('') // ドライバーID / 'none'（担当者未定）
   const [typeFilter, setTypeFilter] = useState<'' | 'single' | 'regular' | 'fixed' | 'piece' | 'multi'>('')
   const [q, setQ] = useState('') // 内容・備考の文字
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [day, setDay] = useState('') // 日付（1日だけ）
   // 月を変えたら日付の絞り込みは外す（別の月の日付が残らないように）
-  useEffect(() => { setFrom(''); setTo('') }, [month])
-  const filtered = !!(clientFilter || payeeFilter || doneFilter || driverFilter || typeFilter || q || from || to)
-  const clearFilters = () => { setClientFilter(''); setPayeeFilter(''); setDoneFilter(''); setDriverFilter(''); setTypeFilter(''); setQ(''); setFrom(''); setTo('') }
+  useEffect(() => { setDay('') }, [month])
+  const filtered = !!(clientFilter || payeeFilter || doneFilter || driverFilter || typeFilter || q || day)
+  const clearFilters = () => { setClientFilter(''); setPayeeFilter(''); setDoneFilter(''); setDriverFilter(''); setTypeFilter(''); setQ(''); setDay('') }
   const [editJob, setEditJob] = useState<Job | null>(null)
   const [entryFor, setEntryFor] = useState<{ caseId: string; driverId: string | null } | null>(null)
 
@@ -42,9 +41,8 @@ export default function Ledger({ store }: { store: Store }) {
     (!driverFilter || (j.driverId ?? 'none') === driverFilter) &&
     (!typeFilter || matchType(j, typeFilter)) &&
     (!q || `${routeText(j)} ${j.note} ${driver(j)?.displayName ?? ''} ${driver(j)?.fullName ?? ''}`.includes(q.trim())) &&
-    // 日付：期間と少しでも重なる案件（複数日の案件も含む）
-    (!from || jobEnd(j) >= from) &&
-    (!to || j.date <= to))
+    // 日付：その日にかかっている案件（日をまたぐ案件も含む）
+    (!day || (j.date <= day && day <= jobEnd(j))))
   const total = {
     bill: jobs.reduce((s, j) => s + j.billAmount, 0),
     pay: jobs.reduce((s, j) => s + j.payAmount, 0),
@@ -128,9 +126,7 @@ export default function Ledger({ store }: { store: Store }) {
           <div className="row wrap ledger-tools">
             <input className="ledger-q" placeholder="内容・備考・名前で探す" value={q} onChange={(e) => setQ(e.target.value)} />
             <label className="inline small">日付
-              <input type="date" value={from} min={`${month}-01`} max={monthDays(`${month}-01`).at(-1)} onChange={(e) => setFrom(e.target.value)} />
-              〜
-              <input type="date" value={to} min={`${month}-01`} max={monthDays(`${month}-01`).at(-1)} onChange={(e) => setTo(e.target.value)} />
+              <input type="date" value={day} min={`${month}-01`} max={monthDays(`${month}-01`).at(-1)} onChange={(e) => setDay(e.target.value)} />
             </label>
             <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)}>
               <option value="">担当者：すべて</option>

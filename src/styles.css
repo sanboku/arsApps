@@ -455,6 +455,13 @@ tr.row-off td { color: #b3b8cf; }
 .product-table input.unit, .row input.unit { width: 60px; }
 .product-table input.num { width: 96px; }
 .product-table th.right { white-space: nowrap; }
+.product-table input.note { min-width: 200px; width: 100%; }
+.product-table tr.no-price td { background: #fafbfd; }
+.product-table tr.no-price input:not(.num) { color: var(--muted); }
+.add-product { margin-top: 8px; }
+.price-list .c-no { width: 10mm; text-align: center; }
+.price-list td.r { text-align: right; white-space: nowrap; }
+.price-list td { height: auto; padding: 1mm 2mm; }
 .client-table input.zip { min-width: 90px; width: 90px; }
 .client-table input[type='color'] { min-width: 0; width: 36px; }
 

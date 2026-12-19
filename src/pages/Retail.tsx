@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Store } from '../store'
 import { fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
@@ -11,81 +12,198 @@ import DocEditor, { SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipi
  */
 
 // ---- 単価管理 ----
+/** その請求先の請求書で、その商品が最後に出た日（請求書を作った日） */
+const lastShipped = (docs: BillingDoc[], clientId: string, name: string) =>
+  docs
+    .filter((d) => d.partyKey === `retail:${clientId}` && d.lines.some((l) => l.text.trim() === name && (l.qty ?? 0) !== 0))
+    .map((d) => d.createdAt ?? d.issueDate)
+    .sort()
+    .at(-1)
+
 export function RetailRatesPage({ store }: { store: Store }) {
   const { db, update } = store
+  const [tab, setTab] = useState(() => db.retailClients[0]?.id ?? '')
   const [q, setQ] = useState('')
-  const [draft, setDraft] = useState({ name: '', unit: '個', price: 0, reduced: false })
+  const [onlyPriced, setOnlyPriced] = useState(false)
+  const [draft, setDraft] = useState({ name: '', unit: '個', price: '', reduced: false })
+  const [printing, setPrinting] = useState(false)
+  const client = db.retailClients.find((c) => c.id === tab) ?? db.retailClients[0]
+  if (!client) {
+    return (
+      <div className="page">
+        <div className="card"><p>先に「請求先管理」で雑貨の請求先を登録してください。<a href="#retailClients">請求先管理へ</a></p></div>
+      </div>
+    )
+  }
+  const cid = client.id
   const setProduct = (id: string, patch: Partial<Product>) => update((db) => ({ ...db, products: db.products.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
-  const setClientPrice = (p: Product, clientId: string, v: string) => {
+  const setPrice = (p: Product, v: string) => {
     const by = { ...p.priceByClient }
-    if (v === '') delete by[clientId]
-    else by[clientId] = +v
+    if (v === '') delete by[cid]
+    else by[cid] = +v
     setProduct(p.id, { priceByClient: by })
   }
-  const list = db.products.filter((p) => !q || p.name.includes(q.trim()))
+  const setNote = (p: Product, v: string) => setProduct(p.id, { noteByClient: { ...p.noteByClient, [cid]: v } })
+  const list = db.products.filter((p) => (!q || p.name.includes(q.trim())) && (!onlyPriced || p.priceByClient[cid] !== undefined))
+  const priced = db.products.filter((p) => p.priceByClient[cid] !== undefined).length
   return (
     <div className="page wide">
       <p className="muted small">
-        商品ごとの売値（税抜）を登録します。「標準の売値」はすべての請求先に使う金額で、請求先ごとに違う金額にしたいときだけ、その請求先の欄に入力します（空欄なら標準の売値）。
-        雑貨の請求書で品名を入れると、ここの金額が自動で入ります。
+        請求先ごとに、商品の売値（税抜）と備考を管理します。商品を追加すると、ほかの請求先にも売値が空欄のまま並びます（その請求先で扱うようになったら売値を入れてください）。
+        商品名・単位・税率はすべての請求先で共通です。雑貨の請求書で品名を入れると、その請求先の売値が自動で入ります。
       </p>
+      <div className="tabs retail-tabs" role="tablist">
+        {db.retailClients.map((c) => (
+          <button key={c.id} role="tab" aria-selected={c.id === cid} className={c.id === cid ? 'active' : ''} onClick={() => setTab(c.id)}>{c.name}</button>
+        ))}
+      </div>
       <div className="toolbar">
         <input placeholder="商品名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span className="small muted">{list.length}品目</span>
+        <label className="inline small"><input type="checkbox" checked={onlyPriced} onChange={(e) => setOnlyPriced(e.target.checked)} />売値が入っている商品だけ</label>
+        <span className="small muted">売値あり {priced}品目 / 全{db.products.length}品目</span>
+        <span className="spacer" />
+        <button className="secondary" onClick={() => setPrinting(true)}>{client.name} の価格表を印刷</button>
       </div>
       <div className="card scroll-x">
         <table className="product-table">
           <thead>
-            <tr>
-              <th>商品名</th><th>単位</th><th>税率</th><th className="right">標準の売値</th>
-              {db.retailClients.map((c) => <th key={c.id} className="right">{c.name}</th>)}
-              <th>最終更新</th><th></th>
-            </tr>
+            <tr><th>商品名</th><th>単位</th><th>税率</th><th className="right">売値（税抜）</th><th>備考</th><th>最終出荷日</th><th>最終更新</th><th></th></tr>
           </thead>
           <tbody>
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td><input value={p.name} onChange={(e) => setProduct(p.id, { name: e.target.value })} /></td>
-                <td><input className="unit" value={p.unit} onChange={(e) => setProduct(p.id, { unit: e.target.value })} /></td>
-                <td>
-                  <select value={p.reduced ? 'r' : 's'} onChange={(e) => setProduct(p.id, { reduced: e.target.value === 'r' })}>
-                    <option value="s">標準 {db.settings.taxRate}%</option>
-                    <option value="r">軽減 {db.settings.reducedTaxRate ?? 8}%</option>
-                  </select>
-                </td>
-                <td className="right"><NumInput className="num" min={0} value={p.price} onChange={(e) => setProduct(p.id, { price: +e.target.value })} /></td>
-                {db.retailClients.map((c) => (
-                  <td key={c.id} className="right">
-                    <NumInput className="num" min={0} value={p.priceByClient[c.id] ?? ''} placeholder={p.price.toLocaleString()} onChange={(e) => setClientPrice(p, c.id, e.target.value)} />
+            {list.length === 0 && <tr><td colSpan={8} className="muted">該当する商品はありません。</td></tr>}
+            {list.map((p) => {
+              const last = lastShipped(db.retailDocs, cid, p.name)
+              return (
+                <tr key={p.id} className={p.priceByClient[cid] === undefined ? 'no-price' : ''}>
+                  <td><input value={p.name} title="商品名はすべての請求先で共通です" onChange={(e) => setProduct(p.id, { name: e.target.value })} /></td>
+                  <td><input className="unit" value={p.unit} onChange={(e) => setProduct(p.id, { unit: e.target.value })} /></td>
+                  <td>
+                    <select value={p.reduced ? 'r' : 's'} onChange={(e) => setProduct(p.id, { reduced: e.target.value === 'r' })}>
+                      <option value="s">標準 {db.settings.taxRate}%</option>
+                      <option value="r">軽減 {db.settings.reducedTaxRate ?? 8}%</option>
+                    </select>
                   </td>
-                ))}
-                <td className="stamp-cell">{stampText(p) || '—'}</td>
-                <td>
-                  <button className="ghost small" onClick={() => confirm(`${p.name} を削除しますか？\n作成済みの請求書の金額は変わりません。`) && update((db) => ({ ...db, products: db.products.filter((x) => x.id !== p.id) }))}>削除</button>
-                </td>
-              </tr>
-            ))}
+                  <td className="right"><NumInput className="num" min={0} value={p.priceByClient[cid] ?? ''} placeholder="未設定" onChange={(e) => setPrice(p, e.target.value)} /></td>
+                  <td><input className="note" value={p.noteByClient?.[cid] ?? ''} placeholder="（自由記述）" onChange={(e) => setNote(p, e.target.value)} /></td>
+                  <td className="nowrap">{last ? last.replace(/-/g, '/') : <span className="muted">—</span>}</td>
+                  <td className="stamp-cell">{stampText(p) || '—'}</td>
+                  <td>
+                    <button className="ghost small" onClick={() => confirm(`${p.name} を削除しますか？\nすべての請求先から消えます（作成済みの請求書の金額は変わりません）。`) && update((db) => ({ ...db, products: db.products.filter((x) => x.id !== p.id) }))}>削除</button>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
-        <div className="row wrap">
+        <div className="row wrap add-product">
           <input placeholder="商品名" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <input className="unit" placeholder="単位" value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })} />
           <select value={draft.reduced ? 'r' : 's'} onChange={(e) => setDraft({ ...draft, reduced: e.target.value === 'r' })}>
             <option value="s">標準 {db.settings.taxRate}%</option>
             <option value="r">軽減 {db.settings.reducedTaxRate ?? 8}%（食品など）</option>
           </select>
-          <label className="inline small">標準の売値 <NumInput className="num" min={0} value={draft.price || ''} onChange={(e) => setDraft({ ...draft, price: +e.target.value })} /></label>
+          <label className="inline small">{client.name} の売値 <NumInput className="num" min={0} value={draft.price} placeholder="未設定" onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></label>
           <button onClick={() => {
             const name = draft.name.trim()
             if (!name) return alert('商品名を入力してください')
-            if (db.products.some((p) => p.name === name)) return alert('同じ名前の商品がすでにあります')
-            update((db) => ({ ...db, products: [...db.products, { id: uid(), name, unit: draft.unit || '個', reduced: draft.reduced, price: draft.price, priceByClient: {} }] }))
-            setDraft({ name: '', unit: '個', price: 0, reduced: false })
+            if (db.products.some((p) => p.name === name)) return alert('同じ名前の商品がすでにあります（ほかの請求先のタブで追加済みかもしれません）')
+            const priceByClient: Record<string, number> = draft.price === '' ? {} : { [cid]: +draft.price }
+            update((db) => ({ ...db, products: [...db.products, { id: uid(), name, unit: draft.unit || '個', reduced: draft.reduced, priceByClient }] }))
+            setDraft({ name: '', unit: '個', price: '', reduced: false })
           }}>追加</button>
         </div>
-        <p className="small muted">※ 商品名は請求書で入力する名前と同じにしてください（同じ名前の商品は登録できません）。売値を変えても、作成済みの請求書の金額は変わりません。</p>
+        <p className="small muted">
+          ※ 最終出荷日は、この請求先の雑貨の請求書で、その商品（数量あり）が最後に載った請求書を作った日です。売値を変えても、作成済みの請求書の金額は変わりません。
+        </p>
       </div>
+      {printing && <PriceList store={store} clientId={cid} onClose={() => setPrinting(false)} />}
     </div>
+  )
+}
+
+/** 請求先ごとの価格表（A4で印刷・PDF保存）。売値が入っている商品だけを載せる */
+function PriceList({ store, clientId, onClose }: { store: Store; clientId: string; onClose: () => void }) {
+  const { db } = store
+  const c = db.retailClients.find((x) => x.id === clientId)!
+  const s = db.settings
+  const [date, setDate] = useState(today())
+  const [withNote, setWithNote] = useState(false)
+  const [withTaxIn, setWithTaxIn] = useState(true)
+  const items = db.products.filter((p) => p.priceByClient[clientId] !== undefined)
+  const rate = (p: Product) => (p.reduced ? s.reducedTaxRate ?? 8 : s.taxRate)
+  const anyReduced = items.some((p) => p.reduced)
+  useEffect(() => {
+    document.body.classList.add('doc-open')
+    return () => document.body.classList.remove('doc-open')
+  }, [])
+  const print = () => {
+    const prev = document.title
+    document.title = `価格表_${c.name}_${date}`
+    window.print()
+    document.title = prev
+  }
+  return createPortal(
+    <div className="doc-overlay">
+      <div className="doc-toolbar">
+        <button className="ghost" onClick={onClose}>← 閉じる</button>
+        <b>価格表：{c.name}</b>
+        <span className="spacer" />
+        <label className="inline small">作成日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="inline small"><input type="checkbox" checked={withTaxIn} onChange={(e) => setWithTaxIn(e.target.checked)} />税込価格も載せる</label>
+        <label className="inline small"><input type="checkbox" checked={withNote} onChange={(e) => setWithNote(e.target.checked)} />備考も載せる</label>
+        <button onClick={print}>印刷・PDF保存</button>
+      </div>
+      <p className="doc-hint">売値が入っている商品だけが載ります。PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p>
+      <div className="doc-sheet">
+        <div className="doc-head">
+          <div className="doc-to">
+            <div className="doc-zip">{c.zip && `〒${c.zip}`}</div>
+            <div className="doc-addr">{c.address}</div>
+            <div className="doc-toname"><span className="doc-name">{c.officialName || c.name}</span><span className="doc-hon">{c.honorific || '御中'}</span></div>
+          </div>
+          <div className="doc-from">
+            <img className="doc-logo" src={`${import.meta.env.BASE_URL}company-logo.svg`} alt="" />
+            <b>{s.companyName}</b>
+            <div>〒{s.zip}</div>
+            <div>{s.address}</div>
+            <div>TEL {s.tel}</div>
+          </div>
+        </div>
+        <h1 className="doc-title">価 格 表</h1>
+        <div className="doc-sub">
+          <p className="doc-lead">平素より格別のお引き立てを賜り、誠にありがとうございます。下記の通りご案内申し上げます。</p>
+          <table className="doc-kv"><tbody><tr><th>作成日</th><td>{date.replace(/-/g, '/')}</td></tr></tbody></table>
+        </div>
+        <table className="doc-lines price-list">
+          <thead>
+            <tr>
+              <th className="c-no">No.</th><th>商品名</th><th className="c-unit">単位</th><th className="c-tax">税率</th>
+              <th className="c-price">価格（税抜）</th>{withTaxIn && <th className="c-price">価格（税込）</th>}{withNote && <th>備考</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((p, i) => {
+              const price = p.priceByClient[clientId]
+              return (
+                <tr key={p.id}>
+                  <td className="c-no">{i + 1}</td>
+                  <td>{p.name}</td>
+                  <td className="c-unit">{p.unit}</td>
+                  <td className="c-tax">{rate(p)}%{p.reduced ? '※' : ''}</td>
+                  <td className="r">{price.toLocaleString()}円</td>
+                  {withTaxIn && <td className="r">{Math.floor((price * (100 + rate(p))) / 100).toLocaleString()}円</td>}
+                  {withNote && <td>{p.noteByClient?.[clientId] ?? ''}</td>}
+                </tr>
+              )
+            })}
+            {items.length === 0 && <tr><td colSpan={7} className="muted">売値が入っている商品がありません。</td></tr>}
+          </tbody>
+        </table>
+        {anyReduced && <p className="doc-reduced-note">※印は軽減税率（{s.reducedTaxRate ?? 8}%）対象です。</p>}
+        {withTaxIn && <p className="doc-reduced-note">税込価格は1点あたりの参考価格です（1円未満切り捨て）。</p>}
+      </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -159,6 +277,7 @@ const newRetailDoc = (docs: BillingDoc[], month: string, clientId: string): Bill
   edited: false,
   manual: true,
   sendStatus: '未送付',
+  createdAt: today(),
 })
 
 export function RetailDocsPage({ store }: { store: Store }) {
@@ -256,6 +375,7 @@ function RetailDocForm({ store, month, src, onClose, onCreated }: { store: Store
             const p = db.products.find((x) => x.name === l.text.trim())
             if (!p || l.qty === undefined) return { ...l }
             const price = productPrice(p, clientId)
+            if (price === undefined) return { ...l } // 複製先の請求先に売値がない商品は、元の単価のまま
             return { ...l, price, amount: Math.round(l.qty * price) }
           }),
         }
@@ -266,7 +386,7 @@ function RetailDocForm({ store, month, src, onClose, onCreated }: { store: Store
   return (
     <Modal title={src ? `請求書の複製（${src.number}）` : '雑貨の請求書の新規作成'} onClose={onClose}>
       <div className="form">
-        {src && <p className="small muted">明細・備考をコピーして新しい請求書を作ります。請求先を変えた場合、登録済みの商品の単価はその請求先の売値に入れ直します。</p>}
+        {src && <p className="small muted">明細・備考をコピーして新しい請求書を作ります。請求先を変えた場合、登録済みの商品の単価はその請求先の売値に入れ直します（売値が未設定の商品は元の単価のまま）。</p>}
         <label className="field"><span>請求先（「請求先管理」に登録済みのものから選びます）</span>
           <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
             <option value="">選んでください</option>

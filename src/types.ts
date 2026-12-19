@@ -201,6 +201,8 @@ export interface BillingDoc extends Stamped {
   lines: DocLine[]
   note: string
   edited: boolean
+  /** 帳票を作った日（雑貨の「最終出荷日」に使う） */
+  createdAt?: string
   /** 帳票作成画面の「新規作成」で作った帳票（受注案件一覧とは連動しない） */
   manual?: boolean
   /** 消費税を計算しない（免税の個人ドライバーへの支払など） */
@@ -295,12 +297,17 @@ export interface RetailClient extends Stamped, PartyInfo {
   name: string // 略称
 }
 
-/** 雑貨の商品。売値は請求先ごとに設定でき、未設定の請求先には標準の売値を使う */
+/**
+ * 雑貨の商品。商品の一覧（名前・単位・税率）はすべての請求先で共通で、売値と備考は請求先ごと。
+ * ある請求先で商品を追加すると、ほかの請求先にも売値が空欄のまま並ぶ。
+ */
 export interface Product extends Stamped {
   id: ID
   name: string
   unit: string // 個・箱・袋 など
   reduced: boolean // 軽減税率（食品など）
-  price: number // 標準の売値（税抜）
-  priceByClient: Record<ID, number> // 請求先ごとの売値（税抜）
+  priceByClient: Record<ID, number> // 請求先ごとの売値（税抜）。ない請求先は空欄
+  noteByClient?: Record<ID, string> // 請求先ごとの備考（自由記述）
+  /** 旧：標準の売値（読み込み時に、売値が空の請求先へ移して消す） */
+  price?: number
 }

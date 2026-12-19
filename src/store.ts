@@ -296,18 +296,18 @@ function seedRetail(): Pick<DB, 'retailClients' | 'products' | 'retailDocs'> {
       { id: 'g2', name: 'さくら雑貨', officialName: '株式会社さくら雑貨', honorific: '御中', zip: '220-0001', address: '神奈川県横浜市サンプル町 4-5-6' },
     ],
     products: [
-      { id: 'p1', name: 'マグカップ（白）', unit: '個', reduced: false, price: 600, priceByClient: { g1: 550 } },
-      { id: 'p2', name: 'トートバッグ', unit: '個', reduced: false, price: 1200, priceByClient: { g1: 1100, g2: 1150 } },
-      { id: 'p3', name: 'ハンドタオル', unit: '枚', reduced: false, price: 400, priceByClient: {} },
-      { id: 'p4', name: 'クッキー詰め合わせ', unit: '箱', reduced: true, price: 900, priceByClient: { g2: 850 } },
-      { id: 'p5', name: 'ドリップコーヒー（5袋入）', unit: '袋', reduced: true, price: 500, priceByClient: {} },
+      { id: 'p1', name: 'マグカップ（白）', unit: '個', reduced: false, priceByClient: { g1: 550, g2: 600 } },
+      { id: 'p2', name: 'トートバッグ', unit: '個', reduced: false, priceByClient: { g1: 1100, g2: 1150 }, noteByClient: { g2: '春から新色あり' } },
+      { id: 'p3', name: 'ハンドタオル', unit: '枚', reduced: false, priceByClient: { g1: 400 } },
+      { id: 'p4', name: 'クッキー詰め合わせ', unit: '箱', reduced: true, priceByClient: { g1: 900, g2: 850 }, noteByClient: { g1: '賞味期限 製造から60日' } },
+      { id: 'p5', name: 'ドリップコーヒー（5袋入）', unit: '袋', reduced: true, priceByClient: { g2: 500 } },
     ],
     retailDocs: [],
   }
 }
 
-/** 雑貨の商品の、その請求先への売値（請求先ごとの売値がなければ標準の売値） */
-export const productPrice = (p: Product, clientId: string | null) => (clientId && clientId in p.priceByClient ? p.priceByClient[clientId] : p.price)
+/** 雑貨の商品の、その請求先への売値（未設定なら undefined） */
+export const productPrice = (p: Product, clientId: string | null): number | undefined => (clientId ? p.priceByClient[clientId] : undefined)
 
 // ---- 初期サンプルデータ ----
 const SEED_USERS: DB['users'] = [
@@ -434,6 +434,15 @@ const load = (): DB => {
     if (raw) {
       // 後から追加した項目は既定値で補う
       const db: DB = { memos: [], rates: [], monthlyCases: [], monthlyEntries: [], closedMonths: [], docs: [], settings: DEFAULT_SETTINGS, users: SEED_USERS, ...seedRetail(), ...JSON.parse(raw) }
+      // 雑貨：旧形式の「標準の売値」は、売値が空の請求先へ移して消す
+      db.products = db.products.map((p) => {
+        if (p.price === undefined) return p
+        const by = { ...p.priceByClient }
+        for (const c of db.retailClients) if (!(c.id in by)) by[c.id] = p.price
+        const { price: _drop, ...rest } = p
+        void _drop
+        return { ...rest, priceByClient: by }
+      })
       // 旧形式の「完了」チェックを状態（status）に移す
       db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
       return db
