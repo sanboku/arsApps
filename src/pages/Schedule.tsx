@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Store } from '../store'
 import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
-import { JobForm, MemoForm, Modal } from '../components'
+import { JobForm, MemoForm, Modal, SlideSeg } from '../components'
 import { useCrumb } from '../crumb'
 import { ICONS } from '../icons'
 
@@ -331,10 +331,7 @@ export default function Schedule({ store }: { store: Store }) {
   return (
     <div className="page wide">
       <div className="toolbar">
-        <div className="seg">
-          <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>週</button>
-          <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>月</button>
-        </div>
+        <SlideSeg label="表示の切り替え" options={[['week', '週'], ['month', '月']]} value={mode} onChange={setMode} />
         <div className="row">
           <button className="ghost" onClick={() => move(-1)}>◀</button>
           <button className="ghost today-btn" onClick={() => setCursor(today())}>今日</button>
@@ -707,11 +704,7 @@ function DayView({ db, date, onClose, onOpen }: { db: DB; date: string; onClose:
 function RegTabs({ value, onChange }: { value: RegTab; onChange: (v: RegTab) => void }) {
   const tabs: [RegTab, string][] = [['job', '案件'], ['normal', '通常休暇'], ['request', '希望休']]
   return (
-    <div className="seg reg-tabs">
-      {tabs.map(([k, label]) => (
-        <button key={k} type="button" className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{label}</button>
-      ))}
-    </div>
+    <SlideSeg className="reg-tabs" label="登録の種類" options={tabs} value={value} onChange={onChange} />
   )
 }
 

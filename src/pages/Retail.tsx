@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Store } from '../store'
 import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
-import { Modal, NumInput, RowEditButtons, useRowEdit } from '../components'
+import { Modal, NumInput, RowEditButtons, SlideSeg, useRowEdit } from '../components'
 import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
@@ -47,15 +47,17 @@ export function RetailRatesPage({ store }: { store: Store }) {
         請求先ごとに、商品の価格（税込）と備考を管理します。各行の「編集」で書き換え、「保存」で確定します。商品を追加すると、ほかの請求先にも価格が空欄のまま並びます（その請求先で扱うようになったら価格を入れてください）。
         商品名・単位・税率・バリエーションはすべての請求先で共通です。雑貨の請求書で品名を入れると、その請求先の価格が自動で入ります。
       </p>
-      <div className="tabs retail-tabs" role="tablist">
-        {db.retailClients.map((c) => (
-          <button key={c.id} role="tab" aria-selected={c.id === cid} className={c.id === cid ? 'active' : ''} onClick={() => {
-            if (prow.draft && !confirm('保存していない変更があります。破棄してタブを切り替えますか？')) return
-            prow.cancel()
-            setTab(c.id)
-          }}>{c.name}</button>
-        ))}
-      </div>
+      <SlideSeg
+        className="retail-tabs"
+        label="請求先"
+        options={db.retailClients.map((c) => [c.id, c.name] as [string, string])}
+        value={cid}
+        onChange={(id) => {
+          if (prow.draft && !confirm('保存していない変更があります。破棄してタブを切り替えますか？')) return
+          prow.cancel()
+          setTab(id)
+        }}
+      />
       <div className="toolbar">
         <input placeholder="商品名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="inline small"><input type="checkbox" checked={onlyPriced} onChange={(e) => setOnlyPriced(e.target.checked)} />価格が入っている商品だけ</label>

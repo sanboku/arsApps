@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType, Stamped } from './types'
 import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
 
@@ -68,6 +68,43 @@ export function normalizeNum(raw: string): string | null {
  * 入力中は打ったまま表示し、入力欄から離れると 3桁区切りで表示する。
  * onChange には、ふつうの input と同じ形 { target: { value } } で数字の文字列（空欄は ''）を渡す。
  */
+/**
+ * 切り替えボタン（週／月 など）。選んだボタンの下の色の板が、横にすっと動いて移る。
+ * 板の位置は選ばれているボタンの位置と幅を測って決める（文字の幅が違っても合う）。
+ */
+export function SlideSeg<T extends string>({ options, value, onChange, className = '', label }: {
+  options: [T, ReactNode][]
+  value: T
+  onChange: (v: T) => void
+  className?: string
+  label?: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null)
+  const [ready, setReady] = useState(false) // 最初の表示では動かさない（端から滑ってこないように）
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const measure = () => {
+      const on = box.querySelector<HTMLElement>('button.on')
+      if (on) setThumb({ x: on.offsetLeft, w: on.offsetWidth })
+    }
+    measure()
+    const ro = new ResizeObserver(measure) // 文字の読み込みや画面の幅の変化にも合わせる
+    ro.observe(box)
+    const t = requestAnimationFrame(() => setReady(true))
+    return () => { ro.disconnect(); cancelAnimationFrame(t) }
+  }, [value, options.length])
+  return (
+    <div ref={ref} className={`seg slide ${ready ? 'ready' : ''} ${className}`} role="tablist" aria-label={label}>
+      {thumb && <span className="seg-thumb" aria-hidden style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} />}
+      {options.map(([k, text]) => (
+        <button key={k} type="button" role="tab" aria-selected={value === k} className={value === k ? 'on' : ''} onClick={() => value !== k && onChange(k)}>{text}</button>
+      ))}
+    </div>
+  )
+}
+
 /**
  * 表の1行を「編集」→「保存」で直すための下書き。編集中の行だけ入力欄にし、保存を押すまでデータは変わらない。
  * 別の行の編集を始めるとき、保存していない変更があれば確認する。
