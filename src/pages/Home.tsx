@@ -33,7 +33,7 @@ export default function Home({ store }: { store: Store }) {
 
   return (
     <div className="page">
-      <div className="stats">
+      <div className="stats home-stats">
         <div className="stat"><span>本日の案件</span><b>{todayJobs.length}件</b></div>
         <div className={`stat ${unassigned.length ? 'warn' : ''}`}><span>今週の担当未定</span><b>{unassigned.length}件</b></div>
         <div className={`stat ${inspections.length ? 'warn' : ''}`}><span>60日以内の車検</span><b>{inspections.length}台</b></div>

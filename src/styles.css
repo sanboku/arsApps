@@ -594,3 +594,132 @@ tr.row-editing td { background: #f5f8ff; }
 
 .seg.retail-tabs { margin-bottom: 12px; }
 .seg.retail-tabs button { padding: 6px 18px; font-size: 14px; }
+
+/* =====================================================================
+ * 見た目（2026-12 デザイン変更）
+ * 白い大きな角丸の作業領域・ピル型のボタン・枠のない淡い面・細く大きな数字。
+ * 色は ars のロゴ（紺 #0b2a66・金 #c8a86a）。上の基本の指定より後に書いて上書きしている。
+ * ===================================================================== */
+:root {
+  --acc: #0b2a66;          /* ロゴの紺：主なボタン・選択中 */
+  --acc-soft: #eef2fa;
+  --gold: #c8a86a;         /* ロゴの金：選択中の印など */
+  --gold-soft: #f3e4bf;
+  --ink: #111216;
+  --surface: #f5f5f7;      /* 枠のない淡い面（カード・タイル） */
+  --hair: #ececf1;
+  --primary: var(--acc);
+  --primary-soft: var(--acc-soft);
+  --text: var(--ink);
+  --muted: #8a8b97;
+  --line: var(--hair);
+  --line-strong: #e2e2e8;
+  --bg: #e7e7eb;
+  font-family: 'Geist', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif;
+}
+body { background: var(--bg); }
+button, input, select, textarea { font-family: inherit; }
+
+/* 作業領域：まわりに余白をとった白い大きな角丸の板 */
+.shell { margin: 12px; min-height: calc(100vh - 24px); background: #fff; border-radius: 26px; overflow: clip; box-shadow: 0 20px 50px rgba(17,18,22,.08); }
+.sidebar { top: 12px; height: calc(100vh - 24px); background: #fff; color: var(--ink); border-right: 1px solid var(--hair); }
+.brand { color: var(--ink); }
+.brand-mark { background: var(--acc); color: #fff; border-radius: 10px; box-shadow: inset 0 -2px 0 var(--gold); }
+.rail-btn { color: #b2b3bd; }
+.rail-btn:hover { color: var(--ink); }
+.nav-group-label { color: #a6a7b2; }
+.nav-link { color: #4a4b55; border-radius: 12px; }
+.nav-link .nav-icon { color: #9c9daa; }
+.nav-link:hover { background: var(--surface); color: var(--ink); }
+.nav-link.active { background: var(--acc-soft); color: var(--acc); font-weight: 600; box-shadow: inset 3px 0 0 var(--gold); }
+.nav-link.active::before { display: none; }
+.nav-link.active .nav-icon { color: var(--acc); }
+.nav-sub.open > .nav-parent { color: var(--ink); }
+.shell.rail .nav-group { border-top-color: var(--hair); }
+.topbar { top: 0; background: #fff; color: var(--ink); border-bottom: 1px solid var(--hair); }
+.top-date { color: #6d6e79; }
+.top-user, .top-edit { color: #6d6e79; }
+.menu-btn { color: var(--ink); }
+.top-logout { color: var(--ink); border: 1px solid var(--line-strong); border-radius: 999px; padding: 5px 14px; }
+.top-logout:hover { color: var(--ink); border-color: var(--acc); }
+.crumbs .here { color: var(--ink); }
+
+/* ボタン：ピル型。主な操作は紺、それ以外は白に細い枠 */
+button { border-radius: 999px; font-weight: 500; }
+button:not(.ghost):not(.secondary):not(.link) { box-shadow: 0 6px 16px -8px rgba(11,42,102,.6); }
+button.small { padding: 4px 12px; }
+button.ghost, button.secondary { background: #fff; color: var(--ink); border-color: var(--line-strong); box-shadow: none; }
+button.secondary { color: var(--acc); }
+button.link { box-shadow: none; }
+.rail-btn, .menu-btn, .add-btn, .top-logout, .sched button { box-shadow: none !important; }
+.toolbar input:not([type='checkbox']), .toolbar select, .ledger-tools input:not([type='checkbox']), .ledger-tools select { border-radius: 999px; background: var(--surface); border-color: transparent; padding-left: 14px; }
+
+/* 切り替えボタン：グレーの台の上を紺の丸が動く */
+.seg { background: var(--surface); border-color: transparent; border-radius: 999px; padding: 3px; }
+.seg button { border-radius: 999px; padding: 6px 18px; box-shadow: none !important; }
+.seg button.on { background: var(--acc); }
+.seg.slide button.on { background: transparent; }
+.seg.slide .seg-thumb { top: 3px; bottom: 3px; border-radius: 999px; background: var(--acc); box-shadow: inset 0 -2px 0 var(--gold); }
+
+/* 面：枠なしの淡いグレー・大きな角丸 */
+.card, .tile { background: var(--surface); border: none; border-radius: 22px; }
+.card h3 { font-weight: 600; }
+.tile { padding: 18px; }
+.tile:hover { background: var(--acc-soft); border-color: transparent; }
+.tile .icon { background: #fff; border-radius: 999px; color: var(--acc); box-shadow: 0 2px 8px rgba(17,18,22,.06); }
+.notice { border-radius: 16px; border-color: var(--acc-soft); color: #33405f; }
+.modal { border-radius: 22px; padding: 18px 22px; }
+.overlay { background: rgba(17,18,22,.35); }
+.tabs { border-radius: 999px; border-color: transparent; background: var(--surface); }
+.tabs button { border-radius: 999px; }
+.tabs button.active { background: var(--acc); }
+
+/* 数字の列（トップ・受注案件一覧など）：枠なし、細い縦線で区切り、大きく細い数字 */
+.stats { gap: 0; padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--hair); }
+.stat { background: none; border: none; border-left: 1px solid var(--hair); border-radius: 0; padding: 4px 22px; }
+.stat:first-child { border-left: none; padding-left: 0; }
+.stat span { font-size: 12px; color: var(--muted); }
+.stat b { font-size: 34px; font-weight: 300; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stat.warn { background: none; border-color: var(--hair); }
+.home-stats .stat.warn b::after { content: '要確認'; font-size: 12px; font-weight: 600; letter-spacing: 0; color: #c22f45; background: #ffe7ea; border-radius: 999px; padding: 3px 10px; }
+.home-stats .stat:not(.warn) b::after { content: '順調'; font-size: 12px; font-weight: 600; letter-spacing: 0; color: #6b4e12; background: var(--gold-soft); border-radius: 999px; padding: 3px 10px; }
+
+/* 予定表 */
+.sched-wrap { border-radius: 22px; border: 1px solid var(--hair); background: #fff; }
+.sched th, .sched td { border-color: #f0f0f4; }
+.sched thead th { background: #fff; color: #6d6e79; font-weight: 500; }
+.sched th.day:hover { background: var(--surface); }
+.sched thead th.today { background: #fff; color: #fff; isolation: isolate; }
+.sched thead th.today::before { content: ''; position: absolute; inset: 6px 10px; background: var(--acc); border-radius: 999px; z-index: -1; }
+.sched td.today-col { background: #f8f9fd; }
+.sched th.sticky, .sched th.sticky2 { background: #fff; }
+.sched tr.am td, .sched tr.am .sticky2 { border-bottom: 1px dashed #ececf2; }
+.sched tr.pm td, .sched tr.pm th, .sched tr.am th.sticky { border-bottom: 1px solid #dcdde5; }
+.sched tr.pm td { background-color: #fcfcfd; }
+.sched tr.row-none th, .sched tr.row-none td { background-color: #fff6f7; }
+.sched tr.row-company th.sticky { background: #f6fbf4; }
+.add-btn { background: #fff; color: var(--ink); border: 1px solid var(--line-strong); }
+.add-btn:hover { background: var(--acc); color: #fff; border-color: var(--acc); }
+.job { border-radius: 8px; box-shadow: none; padding: 3px 8px; }
+.job.memo { border-radius: 8px; }
+.badge { border-radius: 999px; }
+.row-name { font-weight: 600; }
+
+/* ログイン画面 */
+.login { background: var(--bg); }
+.login form { border-radius: 26px; box-shadow: 0 20px 50px rgba(17,18,22,.08); }
+
+/* 帳票の画面のバー（帳票の用紙そのものは変えない） */
+.doc-toolbar { background: #fff; color: var(--ink); border-bottom: 1px solid var(--hair); }
+.doc-toolbar .ghost { color: var(--ink); background: #fff; border-color: var(--line-strong); }
+.doc-overlay { background: #dfe0e6; }
+.doc-hint { color: #5d5e69; }
+
+@media (max-width: 900px) {
+  .shell { margin: 0; border-radius: 0; min-height: 100vh; box-shadow: none; }
+  .stat { border-left: none; padding-left: 0; }
+  .sidebar { top: 0; height: 100vh; }
+}
+@media print {
+  .shell { margin: 0; border-radius: 0; box-shadow: none; }
+}
