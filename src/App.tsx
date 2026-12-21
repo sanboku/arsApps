@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CrumbContext } from './crumb'
 import { Icon } from './icons'
-import { fmtMD, fmtStamp, today, useDB } from './store'
+import { addDays, fmtMD, fmtStamp, today, useDB, weekStart } from './store'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import Schedule from './pages/Schedule'
@@ -64,7 +64,8 @@ export default function App() {
   const [resetKey, setResetKey] = useState(0) // パンくずリストで今の画面を押したとき、画面を最初の状態に戻す
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('arsapps-nav') === 'rail'
+      // 左メニューは最初はアイコンだけ（参考の動画と同じ細いメニュー）。「»」で広げたときだけ文字も出す
+      return localStorage.getItem('arsapps-nav2') !== 'full'
     } catch {
       return false
     }
@@ -96,15 +97,22 @@ export default function App() {
   const toggleRail = () => {
     setCollapsed(!collapsed)
     try {
-      localStorage.setItem('arsapps-nav', collapsed ? 'full' : 'rail')
+      localStorage.setItem('arsapps-nav2', collapsed ? 'full' : 'rail')
     } catch {
       /* noop */
     }
   }
+  // メニューのアイコンに付ける件数の印（参考の動画の赤い数字）：今週の担当未定の案件
+  const t0 = today()
+  const ws = weekStart(t0)
+  const unassignedWeek = store.db.jobs.filter((j) => !j.driverId && j.date >= t0 && j.date <= addDays(ws, 6)).length
+  const badges: Partial<Record<PageKey, number>> = { schedule: unassignedWeek }
+  const badgeTitle: Partial<Record<PageKey, string>> = { schedule: `今週の担当未定 ${unassignedWeek}件` }
   const link = (k: PageKey, child = false) => (
     <a key={k} href={`#${k}`} className={`nav-link ${child ? 'nav-child' : ''} ${k === page ? 'active' : ''}`} title={PAGES[k].label} aria-current={k === page ? 'page' : undefined}>
       <Icon name={k} />
       <span className="nav-text">{PAGES[k].label}</span>
+      {badges[k] ? <span className="nav-badge" title={badgeTitle[k]}>{badges[k]}</span> : null}
     </a>
   )
   /** まとまりの中の項目。小さなまとまり（ドライバー管理など）は、親の名前の下に子の画面を並べる */
