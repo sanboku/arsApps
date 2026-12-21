@@ -4,6 +4,7 @@ import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, payeeList, type SumRow } from '../billing'
 import { Modal } from '../components'
+import { Ic } from '../icons'
 import DocEditor, { SEND_STATUSES, buildDoc, duplicateDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
 /** 帳票：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
@@ -21,7 +22,7 @@ export default function Docs({ store }: { store: Store }) {
     <div className="page wide billing">
       <div className="toolbar">
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        {closed ? <span className="badge-closed">🔒 締め済み</span> : <span className="small muted">締め前</span>}
+        {closed ? <span className="badge-closed"><Ic name="lock" size={13} /> 締め済み</span> : <span className="small muted">締め前</span>}
         <span className="small muted">作成 {docs.length}件・送付済み {sent}件</span>
         <span className="spacer" />
         <button onClick={() => setCreating(true)}>＋ 新規作成</button>

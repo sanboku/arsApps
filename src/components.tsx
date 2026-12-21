@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Ic } from './icons'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType, Stamped } from './types'
 import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
 
@@ -9,7 +10,7 @@ export function Modal({ title, onClose, children, wide, stamp }: { title: string
       <div className={`modal ${wide ? 'wide' : ''}`}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="ghost" onClick={onClose} aria-label="閉じる">✕</button>
+          <button className="ghost" onClick={onClose} aria-label="閉じる"><Ic name="close" size={16} /></button>
         </div>
         {stamp?.updatedBy && <p className="modal-stamp">最終更新：{stampText(stamp)}</p>}
         {children}
@@ -481,7 +482,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
               </optgroup>
               {db.monthlyCases.length > 0 && (
                 <optgroup label="月末集計案件（月末に数量で精算）">
-                  {db.monthlyCases.map((c) => <option key={c.id} value={`m:${c.id}`}>📅 {c.name}</option>)}
+                  {db.monthlyCases.map((c) => <option key={c.id} value={`m:${c.id}`}>月末集計：{c.name}</option>)}
                 </optgroup>
               )}
             </select>
@@ -495,7 +496,7 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
         </div>
         {job.monthlyId ? (
           <p className="boxed small monthly-note">
-            📅 月末集計案件のカードです。金額はカードでは入力せず、月末に「受注案件一覧」の<b>月末集計案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
+            <Ic name="calendar" size={14} /> 月末集計案件のカードです。金額はカードでは入力せず、月末に「受注案件一覧」の<b>月末集計案件</b>で、配送表の数量（支払）と先方のデータ（請求）から入力します。
           </p>
         ) : (
           <>

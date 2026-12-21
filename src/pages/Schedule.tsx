@@ -3,6 +3,7 @@ import type { Store } from '../store'
 import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { JobForm, MemoForm, Modal, SlideSeg } from '../components'
+import { Ic } from '../icons'
 import { useCrumb } from '../crumb'
 import { ICONS } from '../icons'
 
@@ -284,14 +285,14 @@ export default function Schedule({ store }: { store: Store }) {
         title={[c?.name ?? '請求先未設定', time && `時間: ${time}`, routeText(j), j.note, jobStatus(j) !== 'open' && `状態: ${JOB_STATUS[jobStatus(j)]}`, j.updatedBy && `最終更新: ${stampText(j)}`].filter(Boolean).join('\n')}
       >
         {showDriver && <span className="job-driver">{driverOf(j.driverId)?.displayName}</span>}
-        {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && '🚚'}{gNo}/{group.length}</span>}
-        {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務">📌</span> : <span className="job-icon" title="定期案件">🔁</span>)}
+        {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && <Ic name="truck" size={12} />}{gNo}/{group.length}</span>}
+        {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務"><Ic name="pin" size={12} /></span> : <span className="job-icon" title="定期案件"><Ic name="repeat" size={12} /></span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
         {j.monthlyId && <span className="badge icon-badge" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に受注案件一覧で入力）`}><MonthlyMark /></span>}
         {span && (j.days ?? 1) > 1 && <span className="badge" title={`${jobDateText(j)}（${j.days}日間）`}>{j.days}日</span>}
         {isCancelled(j) && <span className="badge cancel-badge" title={JOB_STATUS[jobStatus(j)]}>{mode === 'week' ? CANCEL_SHORT[jobStatus(j)] : '取消'}</span>}
         <span className="job-text">{text}</span>
-        {jobStatus(j) === 'done' && <span className="job-done" title="完了">✓</span>}
+        {jobStatus(j) === 'done' && <span className="job-done" title="完了"><Ic name="check" size={12} /></span>}
       </div>
     )
   }
@@ -313,7 +314,7 @@ export default function Schedule({ store }: { store: Store }) {
       title={[m.time && `時間: ${m.time}`, m.text, m.updatedBy && `最終更新: ${stampText(m)}`].filter(Boolean).join('\n')}
     >
       {showDriver && m.driverId && <span className="job-driver">{driverOf(m.driverId)?.displayName}</span>}
-      <span className="job-icon">📝</span>
+      <span className="job-icon"><Ic name="note" size={12} /></span>
       <span className="job-text">{m.text}</span>
     </div>
   )
@@ -333,17 +334,17 @@ export default function Schedule({ store }: { store: Store }) {
       <div className="toolbar">
         <SlideSeg label="表示の切り替え" options={[['week', '週'], ['month', '月']]} value={mode} onChange={setMode} />
         <div className="row">
-          <button className="ghost" onClick={() => move(-1)}>◀</button>
+          <button className="ghost icon-btn" onClick={() => move(-1)} aria-label="前へ"><Ic name="left" size={16} /></button>
           <button className="ghost today-btn" onClick={() => setCursor(today())}>今日</button>
-          <button className="ghost" onClick={() => move(1)}>▶</button>
+          <button className="ghost icon-btn" onClick={() => move(1)} aria-label="次へ"><Ic name="right" size={16} /></button>
           <b className="range-title">{title}</b>
           <input type="date" value={cursor} onChange={(e) => e.target.value && setCursor(e.target.value)} />
         </div>
         <div className="row">
           <button onClick={() => setForm({ initial: { date: defaultDate() }, isNew: true, tab: 'job' })}>＋ 案件・休暇登録</button>
-          <button className="secondary" onClick={() => setMemoForm({ date: defaultDate() })}>📝 メモ追加</button>
-          <button className="secondary" onClick={() => setMemoListOpen(true)}>📋 メモ一覧（{db.memos.length}）</button>
-          <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}>🔍 検索{searchActive ? `（${results.length}件）` : ''}</button>
+          <button className="secondary" onClick={() => setMemoForm({ date: defaultDate() })}><Ic name="note" /> メモ追加</button>
+          <button className="secondary" onClick={() => setMemoListOpen(true)}><Ic name="list" /> メモ一覧（{db.memos.length}）</button>
+          <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}><Ic name="search" /> 検索{searchActive ? `（${results.length}件）` : ''}</button>
           <label className="inline small"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示ドライバーも表示</label>
           <a className="small" href="#drivers" title="委託会社の中のドライバーの順番は、ドライバー管理画面の「予定表の表示順」で変更します">↕ 表示順の詳細設定</a>
         </div>
@@ -399,10 +400,10 @@ export default function Schedule({ store }: { store: Store }) {
                         {r.kind === 'job' ? (
                           <>
                             <td className="nowrap"><i className="dot" style={{ background: r.j.color ?? clientOf(r.j)?.color }} />{clientOf(r.j)?.name ?? '—'}</td>
-                            <td>{r.j.seriesId ? (r.j.seriesType === 'fixed' ? '📌 ' : '🔁 ') : ''}{routeText(r.j)}</td>
+                            <td>{r.j.seriesId && <Ic name={r.j.seriesType === 'fixed' ? 'pin' : 'repeat'} size={13} />} {routeText(r.j)}</td>
                           </>
                         ) : (
-                          <td colSpan={2}>📝 {r.m.text}</td>
+                          <td colSpan={2}><Ic name="note" size={13} /> {r.m.text}</td>
                         )}
                       </tr>
                     ))}
@@ -556,7 +557,7 @@ export default function Schedule({ store }: { store: Store }) {
 
       <div className="legend">
         {db.clients.map((c) => <span key={c.id}><i style={{ background: c.color }} />{c.name}</span>)}
-        <span className="muted">📌 固定業務　🔁 定期案件　<span className="badge icon-badge"><MonthlyMark /></span> 月末集計案件　📝 メモ　3日 = 3日間の案件（日をまたいで表示）　🚚2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
+        <span className="muted legend-icons"><Ic name="pin" size={13} /> 固定業務　<Ic name="repeat" size={13} /> 定期案件　<span className="badge icon-badge"><MonthlyMark /></span> 月末集計案件　<Ic name="note" size={13} /> メモ　3日 = 3日間の案件（日をまたいで表示）　<Ic name="truck" size={13} />2/3 = 複数台案件の2台目（全3台）・マウスを乗せると同じ案件の車両を強調</span>
       </div>
 
       {form && form.tab && form.tab !== 'job' && (
@@ -675,7 +676,7 @@ function DayView({ db, date, onClose, onOpen }: { db: DB; date: string; onClose:
       {memos.length > 0 && (
         <ul className="list small">
           {memos.map((m) => (
-            <li key={m.id}><i className="dot" style={{ background: m.color }} />📝 {m.time && `${m.time} `}{m.driverId ? `[${db.drivers.find((d) => d.id === m.driverId)?.displayName}] ` : ''}{m.text}</li>
+            <li key={m.id}><i className="dot" style={{ background: m.color }} /><Ic name="note" size={13} /> {m.time && `${m.time} `}{m.driverId ? `[${db.drivers.find((d) => d.id === m.driverId)?.displayName}] ` : ''}{m.text}</li>
           ))}
         </ul>
       )}

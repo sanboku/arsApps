@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CrumbContext } from './crumb'
-import { Icon } from './icons'
+import { Ic, Icon } from './icons'
 import { addDays, fmtMD, fmtStamp, today, useDB, weekStart } from './store'
 import Login from './pages/Login'
 import Home from './pages/Home'
@@ -160,7 +160,7 @@ export default function App() {
 
       <div className="main-col">
         <header className="topbar">
-          <button className="menu-btn" onClick={() => setMobileOpen(true)} aria-label="メニューを開く">☰</button>
+          <button className="menu-btn" onClick={() => setMobileOpen(true)} aria-label="メニューを開く"><Ic name="menu" size={20} /></button>
           <span className="top-date">今日 {fmtMD(today())}</span>
           <span className="spacer" />
           {store.db.lastEdit && (

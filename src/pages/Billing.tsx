@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
 import { JOB_STATUS, monthDays, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
+import { Ic } from '../icons'
 import { JobForm, Modal, NumInput, StopList } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
@@ -109,7 +110,7 @@ export default function Ledger({ store }: { store: Store }) {
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {closed ? (
           <>
-            <span className="badge-closed">🔒 締め済み</span>
+            <span className="badge-closed"><Ic name="lock" size={13} /> 締め済み</span>
             <button className="ghost" onClick={reopen}>締め解除</button>
           </>
         ) : (
@@ -200,7 +201,7 @@ export default function Ledger({ store }: { store: Store }) {
                     <tr key={j.id} className={`${warn ? 'warn-row' : ''} ${st !== 'open' ? 'done-row' : ''}`}>
                       <td>
                         <select className={`status-sel s-${st}`} value={st} disabled={closed} title="状態を選びます" onChange={(e) => setJob(j.id, { status: e.target.value as JobStatus, done: undefined })}>
-                          {JOB_STATUS_KEYS.map((k) => <option key={k} value={k}>{k === 'done' ? '✓ ' : ''}{JOB_STATUS[k]}</option>)}
+                          {JOB_STATUS_KEYS.map((k) => <option key={k} value={k}>{JOB_STATUS[k]}</option>)}
                         </select>
                       </td>
                       <td className="nowrap">{jobDateText(j)}</td>
@@ -460,12 +461,12 @@ function SettingsTab({ store }: { store: Store }) {
 
 /** 受注案件一覧の上部：月末集計案件ごとに、請求（先方データ）1行と、ドライバーごとの支払（配送表）を表示 */
 function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRow[]; onEdit: (caseId: string, driverId: string | null) => void }) {
-  const status = (e?: MonthlyEntry) => (e?.done ? <span className="status-btn on">✓ 完了</span> : e ? <span className="status-btn mid">入力中</span> : <span className="status-btn">未入力</span>)
+  const status = (e?: MonthlyEntry) => (e?.done ? <span className="status-btn on"><Ic name="check" size={11} /> 完了</span> : e ? <span className="status-btn mid">入力中</span> : <span className="status-btn">未入力</span>)
   const qtyText = (c: MonthlyCase, e?: MonthlyEntry) =>
     e ? c.items.filter((it) => e.qty[it.id]).map((it) => `${it.name} ${e.qty[it.id].toLocaleString()}${it.unit}`).join('・') + (e.adjust ? `・調整 ${yen(e.adjust)}` : '') || '—' : '—'
   return (
     <div className="monthly-section">
-      <h4 className="ledger-h">📅 月末集計案件 <span className="small muted">（毎日のカードはまとめて1か月分で精算。月末に配送表の数量と先方のデータを入力します）</span></h4>
+      <h4 className="ledger-h"><Ic name="calendar" size={16} /> 月末集計案件 <span className="small muted">（毎日のカードはまとめて1か月分で精算。月末に配送表の数量と先方のデータを入力します）</span></h4>
       <div className="scroll-x">
         <table className="ledger monthly">
           <thead>

@@ -103,3 +103,31 @@ export const Icon = ({ name }: { name: string }) => (
   </svg>
 )
 
+
+/**
+ * 画面の中で使う小さな線のアイコン（以前の絵文字の代わり）。文字の色に合わせて描く。
+ * 名前：note（メモ）・list（一覧）・search（検索）・pin（固定業務）・repeat（定期案件）・truck（複数台）
+ * calendar（月末集計・日付）・lock（締め済み）・building（会社）・check（完了）・left/right（前後）・menu・close
+ */
+const UI: Record<string, ReactNode> = {
+  note: <><path d="M5 4.5h10l4 4V19.5H5z" /><path d="M14.5 4.5V9H19M8.5 12.5h7M8.5 16h5" /></>,
+  list: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" strokeWidth={2.6} /></>,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
+  pin: <><path d="M9 4h6l-1 5 3.5 3.5h-11L10 9z" /><path d="M12 12.5V20" /></>,
+  repeat: <><path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3" /><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3" /></>,
+  truck: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
+  calendar: <><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>,
+  lock: <><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></>,
+  building: <><path d="M4.5 20V6.5L12 4v16M12 9h7.5v11M3 20h18" /><path d="M7.5 9v.01M7.5 12.5v.01M7.5 16v.01M15.5 12.5h1M15.5 16h1" /></>,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  left: <path d="M14.5 5.5 8 12l6.5 6.5" />,
+  right: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+}
+export const Ic = ({ name, size = 15, title }: { name: string; size?: number; title?: string }) => (
+  <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : true} role={title ? 'img' : undefined}>
+    {title && <title>{title}</title>}
+    {UI[name]}
+  </svg>
+)

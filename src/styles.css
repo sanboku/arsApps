@@ -748,3 +748,43 @@ button.link { box-shadow: none; }
   .shell.rail .nav-sub { justify-items: stretch; }
   .shell.rail .nav-parent { padding: 9px 10px; justify-content: flex-start; }
 }
+
+/* 線のアイコン（以前の絵文字の代わり） */
+.ic { display: inline-block; vertical-align: -0.16em; flex-shrink: 0; }
+button .ic { margin-right: 1px; }
+button.icon-btn { padding: 6px 12px; display: inline-flex; align-items: center; justify-content: center; }
+.seg button .ic { vertical-align: -0.2em; }
+.job .ic { vertical-align: -1px; }
+.job-icon { display: inline-flex; opacity: .9; }
+.job-done { display: inline-flex; }
+.badge .ic { vertical-align: -2px; margin-right: 2px; }
+.legend-icons .ic { margin-right: 2px; }
+.badge-closed .ic { vertical-align: -2px; }
+.menu-btn { display: none; align-items: center; }
+@media (max-width: 900px) { .menu-btn { display: inline-flex; } }
+
+/* グラフ：濃い紺の面に、なめらかな積み上げの山 */
+.dark-chart { background: #0f1c3d; color: #e8ecf7; padding: 20px 22px 14px; }
+.dark-chart .chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 20px; margin-bottom: 6px; }
+.dark-chart h3 { color: #fff; margin: 0; display: grid; gap: 2px; }
+.dark-chart .chart-sub { font-size: 12px; font-weight: 400; color: #9aa6c7; }
+.dark-chart .chart-picker { margin: 0; gap: 4px 6px; justify-content: flex-end; }
+.dark-chart .pick { background: transparent; border-color: transparent; color: #dbe2f4; padding: 3px 8px; font-size: 12.5px; }
+.dark-chart .pick:hover { background: rgba(255,255,255,.06); }
+.dark-chart .pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.dark-chart .pick i { width: 9px; height: 9px; border-radius: 999px; }
+.dark-chart .pick:focus-within { outline: 2px solid #6f9cf0; outline-offset: 1px; }
+.dark-chart .pick.off { background: transparent; color: #6f7b9c; text-decoration: line-through; }
+.dark-chart .pick.off i { opacity: .35; }
+.dark-chart .pick-actions button { color: #9fbaf2; box-shadow: none; }
+.dark-chart .chart-empty { color: #9aa6c7; }
+.dark-chart .chart-wrap .grid { stroke: rgba(255,255,255,.07); }
+.dark-chart .chart-wrap .axis { stroke: rgba(255,255,255,.22); }
+.dark-chart .chart-wrap .tick { fill: #8e9abd; }
+.dark-chart .chart-wrap .tick.cur { fill: #fff; }
+.dark-chart .chart-wrap .crosshair { stroke: rgba(255,255,255,.55); stroke-width: 1; }
+.dark-chart .chart-tip { background: #fff; color: var(--ink); border: none; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.35); padding: 10px 14px; min-width: 200px; }
+.dark-chart .chart-tip .tip-head { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 0; }
+.dark-chart .chart-tip .tip-total { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 6px; }
+.dark-chart .chart-tip .tip-row { font-size: 12.5px; padding: 2px 0; }
+.dark-chart .chart-tip .tip-row i { border-radius: 999px; width: 8px; height: 8px; }

@@ -3,6 +3,7 @@ import type { Store } from '../store'
 import { orderedRowKeys, stampText, uid } from '../store'
 import type { Company, Driver, DriverKind } from '../types'
 import { Modal, RowEditButtons, useRowEdit } from '../components'
+import { Ic } from '../icons'
 
 const KIND_LABEL: Record<DriverKind, string> = { individual: '個人委託', company: '所属会社', employee: '自社正社員' }
 
@@ -235,7 +236,7 @@ function RowOrderEditor({ store }: { store: Store }) {
     })
   const label = (key: string) => {
     const [t, id] = key.split(':')
-    if (t === 'c') return `🏢 ${db.companies.find((c) => c.id === id)?.name}`
+    if (t === 'c') return <><Ic name="building" size={14} /> {db.companies.find((c) => c.id === id)?.name}</>
     const d = db.drivers.find((x) => x.id === id)!
     const company = d.ownRow && d.kind === 'company' ? `（${db.companies.find((c) => c.id === d.companyId)?.name}所属・独立行）` : ''
     return `${d.displayName}${d.kind === 'employee' ? '（社員）' : ''}${company}${d.showOnCalendar ? '' : '　※通常非表示'}`

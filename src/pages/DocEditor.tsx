@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
+import { Ic } from '../icons'
 import * as XLSX from 'xlsx'
 import { addDays, findProduct, itemName, productPrice, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
 import type { BillingDoc, DB, DocLine, Job, Product, SendStatus, Settings } from '../types'
@@ -223,7 +224,7 @@ const MIN_ROWS = 8
 export const LOGO_SRC = `${import.meta.env.BASE_URL}company-logo.png`
 export const SEND_STATUSES: SendStatus[] = ['未送付', '送付済み', '保留']
 
-/** 帳票の日付欄：手入力（自由な書き方）と、📅 からカレンダーで選ぶ、の両方ができる */
+/** 帳票の日付欄：手入力（自由な書き方）と、カレンダーのアイコンから選ぶ、の両方ができる */
 function DateCell({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const picker = useRef<HTMLInputElement>(null)
   const open = () => {
@@ -239,7 +240,7 @@ function DateCell({ value, onChange }: { value: string; onChange: (v: string) =>
   return (
     <div className="date-cell">
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="11/2" />
-      <button type="button" className="cal-btn no-print" title="カレンダーから選ぶ" onClick={open}>📅</button>
+      <button type="button" className="cal-btn no-print" title="カレンダーから選ぶ" onClick={open}><Ic name="calendar" size={14} /></button>
       <input ref={picker} type="date" className="hidden-date" tabIndex={-1} onChange={(e) => e.target.value && onChange(md(e.target.value))} />
     </div>
   )
