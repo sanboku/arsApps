@@ -118,7 +118,8 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const km = g.reduce((s, x) => s + (x.distance ?? 0), 0)
     const advance = g.reduce((s, x) => s + (x.advance ?? 0), 0)
     const amount = g.reduce((s, x) => s + amountOf(x), 0)
-    const kmText = km ? `（${g.length > 1 ? '計' : ''}${km.toLocaleString()}km）` : ''
+    // 距離は1件だけの案件に付ける（定期案件など、まとめた行には合計距離を書かない）
+    const kmText = km && g.length === 1 ? `（${km.toLocaleString()}km）` : ''
     // 複数日の案件は最終日まで（例：12/15〜12/17）
     const date = g.length === 1 ? ((j.days ?? 1) > 1 ? `${md(j.date)}〜${md(jobEnd(j))}` : md(j.date)) : `${md(j.date)}〜${md(jobEnd(g[g.length - 1]))}`
     if (j.piece) {
@@ -131,6 +132,20 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: g.length, unit: '回', price: amountOf(j), advance, amount }
   })
   lines.unshift(...monthlyLines(db, month, kind, partyKey))
+  // 請求書：宛先の請求先の名前は摘要に書かない（例：A物流あての請求書で「A物流 定期便」→「定期便」）
+  if (kind === 'invoice') {
+    const c = db.clients.find((x) => `client:${x.id}` === partyKey)
+    const names = [c?.officialName, c?.name].filter((n): n is string => !!n).sort((a, b) => b.length - a.length)
+    for (const l of lines) {
+      for (const n of names) {
+        if (l.text.startsWith(n)) {
+          const rest = l.text.slice(n.length).replace(/^[\s　・:：]+/, '')
+          if (rest) l.text = rest
+          break
+        }
+      }
+    }
+  }
   return {
     id: uid(),
     month,
