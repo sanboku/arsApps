@@ -2,17 +2,38 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { daysUntil, today, uid, yen } from '../store'
 import type { Vehicle } from '../types'
-import { Modal, NumInput } from '../components'
+import { FilterBar, Modal, NumInput, matchText } from '../components'
 
 export default function Vehicles({ store }: { store: Store }) {
   const { db } = store
   const [edit, setEdit] = useState<Vehicle | null>(null)
-  const list = [...db.vehicles].sort((a, b) => a.inspectionDate.localeCompare(b.inspectionDate))
+  // 絞り込み：車名・ナンバー・貸出先、車検の近さ、貸出中かどうか
+  const [q, setQ] = useState('')
+  const [fInsp, setFInsp] = useState<'' | '30' | '60'>('')
+  const [fLent, setFLent] = useState<'' | 'yes' | 'no'>('')
+  const list = [...db.vehicles]
+    .sort((a, b) => a.inspectionDate.localeCompare(b.inspectionDate))
+    .filter((v) => matchText(q, v.name, v.plate, v.lentTo) && (!fInsp || daysUntil(v.inspectionDate) <= +fInsp) && (!fLent || (fLent === 'yes') === !!v.lentTo))
+  const fActive = !!(q || fInsp || fLent)
   return (
     <div className="page">
       <div className="toolbar">
         <button onClick={() => setEdit({ id: uid(), plate: '', name: '', inspectionDate: today(), lentTo: '', lastUsed: '', repairs: [] })}>＋ 車両登録</button>
       </div>
+      <FilterBar active={fActive} shown={list.length} total={db.vehicles.length} unit="台" onClear={() => { setQ(''); setFInsp(''); setFLent('') }}>
+        <input className="q" placeholder="車名・ナンバー・貸出先で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fInsp} onChange={(e) => setFInsp(e.target.value as typeof fInsp)}>
+          <option value="">車検：すべて</option>
+          <option value="30">30日以内</option>
+          <option value="60">60日以内</option>
+        </select>
+        <select value={fLent} onChange={(e) => setFLent(e.target.value as typeof fLent)}>
+          <option value="">貸出：すべて</option>
+          <option value="yes">貸出中</option>
+          <option value="no">貸出なし</option>
+        </select>
+      </FilterBar>
+      {list.length === 0 && <p className="muted">条件に合う車両はありません。</p>}
       <div className="vehicle-grid">
         {list.map((v) => {
           const left = daysUntil(v.inspectionDate)

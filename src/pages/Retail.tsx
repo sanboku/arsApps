@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Store } from '../store'
 import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
-import { Modal, NumInput, RowEditButtons, SlideSeg, useRowEdit } from '../components'
+import { FilterBar, Modal, NumInput, RowEditButtons, SlideSeg, matchText, useRowEdit } from '../components'
 import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
@@ -27,6 +27,8 @@ export function RetailRatesPage({ store }: { store: Store }) {
   const prow = useRowEdit<{ id: string; name: string; variants: string; unit: string; reduced: boolean; price: string; note: string }>()
   const [q, setQ] = useState('')
   const [onlyPriced, setOnlyPriced] = useState(false)
+  const [fTax, setFTax] = useState<'' | 's' | 'r'>('')
+  const [fVar, setFVar] = useState<'' | 'yes' | 'no'>('')
   const [draft, setDraft] = useState({ name: '', unit: '個', price: '', reduced: false, hasVariants: false, variants: '' })
   const [printing, setPrinting] = useState(false)
   const client = db.retailClients.find((c) => c.id === tab) ?? db.retailClients[0]
@@ -39,7 +41,12 @@ export function RetailRatesPage({ store }: { store: Store }) {
   }
   const cid = client.id
   const setProduct = (id: string, patch: Partial<Product>) => update((db) => ({ ...db, products: db.products.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
-  const list = db.products.filter((p) => (!q || p.name.includes(q.trim())) && (!onlyPriced || p.priceByClient[cid] !== undefined))
+  const list = db.products.filter((p) =>
+    matchText(q, p.name, ...(p.variants ?? []), p.noteByClient?.[cid]) &&
+    (!onlyPriced || p.priceByClient[cid] !== undefined) &&
+    (!fTax || (fTax === 'r') === p.reduced) &&
+    (!fVar || (fVar === 'yes') === !!p.variants?.length))
+  const fActive = !!(q || onlyPriced || fTax || fVar)
   const priced = db.products.filter((p) => p.priceByClient[cid] !== undefined).length
   return (
     <div className="page wide">
@@ -59,12 +66,24 @@ export function RetailRatesPage({ store }: { store: Store }) {
         }}
       />
       <div className="toolbar">
-        <input placeholder="商品名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="inline small"><input type="checkbox" checked={onlyPriced} onChange={(e) => setOnlyPriced(e.target.checked)} />価格が入っている商品だけ</label>
-        <span className="small muted">価格あり {priced}品目 / 全{db.products.length}品目</span>
+        <span className="small muted">{client.name}：価格あり {priced}品目 / 全{db.products.length}品目</span>
         <span className="spacer" />
         <button className="secondary" onClick={() => setPrinting(true)}>{client.name} の価格表を印刷</button>
       </div>
+      <FilterBar active={fActive} shown={list.length} total={db.products.length} unit="品目" onClear={() => { setQ(''); setOnlyPriced(false); setFTax(''); setFVar('') }}>
+        <input className="q" placeholder="商品名・バリエーション・備考で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fTax} onChange={(e) => setFTax(e.target.value as typeof fTax)}>
+          <option value="">税率：すべて</option>
+          <option value="s">標準 {db.settings.taxRate}%</option>
+          <option value="r">軽減 {db.settings.reducedTaxRate ?? 8}%</option>
+        </select>
+        <select value={fVar} onChange={(e) => setFVar(e.target.value as typeof fVar)}>
+          <option value="">バリエーション：すべて</option>
+          <option value="yes">あり</option>
+          <option value="no">なし</option>
+        </select>
+        <label className="inline small"><input type="checkbox" checked={onlyPriced} onChange={(e) => setOnlyPriced(e.target.checked)} />価格が入っている商品だけ</label>
+      </FilterBar>
       <div className="card scroll-x">
         <table className="product-table">
           <thead>
@@ -259,15 +278,21 @@ export function RetailClientsPage({ store }: { store: Store }) {
   const { db, update } = store
   const [name, setName] = useState('')
   const crow = useRowEdit<RetailClient>()
+  const [q, setQ] = useState('')
+  const clients = db.retailClients.filter((c) => matchText(q, c.name, c.officialName, c.address, c.zip))
   const setClient = (id: string, patch: Partial<RetailClient>) => update((db) => ({ ...db, retailClients: db.retailClients.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <div className="page">
       <p className="muted small">雑貨の請求先です（運送の請求先とは別に管理します）。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、請求書には「正式名称・敬称・郵便番号・住所」を印字します。</p>
+      <FilterBar active={!!q} shown={clients.length} total={db.retailClients.length} unit="社" onClear={() => setQ('')}>
+        <input className="q" placeholder="略称・正式名称・住所で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+      </FilterBar>
       <div className="card scroll-x">
         <table className="client-table">
           <thead><tr><th>略称（画面表示）</th><th>正式名称（請求書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>請求書</th><th>最終更新</th><th></th></tr></thead>
           <tbody>
-            {db.retailClients.map((c) => {
+            {clients.length === 0 && <tr><td colSpan={8} className="muted">条件に合う請求先はありません。</td></tr>}
+            {clients.map((c) => {
               const ed = crow.editing(c.id) && crow.draft ? crow.draft : null
               const docs = db.retailDocs.filter((d) => d.partyKey === `retail:${c.id}`).length
               return ed ? (
@@ -355,7 +380,13 @@ export function RetailDocsPage({ store }: { store: Store }) {
   const [month, setMonth] = useMonth()
   const [openDoc, setOpenDoc] = useState<string | null>(null)
   const [creating, setCreating] = useState<'new' | string | null>(null) // 'new' または 複製元のID
-  const list = db.retailDocs.filter((d) => d.month === month)
+  const all = db.retailDocs.filter((d) => d.month === month)
+  // 絞り込み：請求先・番号の文字、請求先、送付状況
+  const [q, setQ] = useState('')
+  const [fClient, setFClient] = useState('')
+  const [fSend, setFSend] = useState<'' | SendStatus>('')
+  const list = all.filter((d) => matchText(q, withRecipient(db, d).toName, d.number, ...d.lines.map((l) => l.text)) && (!fClient || d.partyKey === `retail:${fClient}`) && (!fSend || (d.sendStatus ?? '未送付') === fSend))
+  const fActive = !!(q || fClient || fSend)
   const doc = openDoc ? db.retailDocs.find((d) => d.id === openDoc) : undefined
   const setDocs = (fn: (docs: BillingDoc[]) => BillingDoc[]) => update((db) => ({ ...db, retailDocs: fn(db.retailDocs) }))
   const totalOf = (d: BillingDoc) => docTotals(d, db.settings.taxRate, db.settings.reducedTaxRate ?? 8).total
@@ -363,14 +394,25 @@ export function RetailDocsPage({ store }: { store: Store }) {
     <div className="page wide billing">
       <div className="toolbar">
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        <span className="small muted">作成 {list.length}件・送付済み {list.filter((d) => d.sendStatus === '送付済み').length}件</span>
+        <span className="small muted">作成 {all.length}件・送付済み {all.filter((d) => d.sendStatus === '送付済み').length}件</span>
         <span className="spacer" />
         <button onClick={() => setCreating('new')} disabled={!db.retailClients.length} title={db.retailClients.length ? undefined : '先に「請求先管理」で請求先を登録してください'}>＋ 新規作成</button>
       </div>
+      <FilterBar active={fActive} shown={list.length} total={all.length} onClear={() => { setQ(''); setFClient(''); setFSend('') }}>
+        <input className="q" placeholder="請求先・番号・品名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fClient} onChange={(e) => setFClient(e.target.value)}>
+          <option value="">請求先：すべて</option>
+          {db.retailClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select value={fSend} onChange={(e) => setFSend(e.target.value as typeof fSend)}>
+          <option value="">送付状況：すべて</option>
+          {SEND_STATUSES.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </FilterBar>
       <div className="card">
         <h3>雑貨の請求書</h3>
         {list.length === 0 ? (
-          <p className="muted">この月の請求書はまだありません。「＋ 新規作成」で作ります。</p>
+          <p className="muted">{all.length ? '条件に合う請求書はありません。' : 'この月の請求書はまだありません。「＋ 新規作成」で作ります。'}</p>
         ) : (
           <table>
             <thead><tr><th>番号</th><th>請求先</th><th>請求日</th><th className="right">請求金額（税込）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>

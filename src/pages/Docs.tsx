@@ -3,7 +3,7 @@ import type { Store } from '../store'
 import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, payeeList, type SumRow } from '../billing'
-import { Modal } from '../components'
+import { FilterBar, Modal, matchText } from '../components'
 import { Ic } from '../icons'
 import DocEditor, { SEND_STATUSES, buildDoc, duplicateDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
@@ -63,6 +63,29 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
 }) {
   const { db, update } = store
   const docOf = (kind: BillingDoc['kind'], key: string) => db.docs.find((d) => d.month === month && d.kind === kind && d.partyKey === key && !d.manual)
+  // 絞り込み：宛先・番号の文字、種類、作成状況、送付状況
+  const [q, setQ] = useState('')
+  const [fKind, setFKind] = useState<'' | BillingDoc['kind']>('')
+  const [fMade, setFMade] = useState<'' | 'none' | 'made' | 'edited'>('')
+  const [fSend, setFSend] = useState<'' | SendStatus>('')
+  const fActive = !!(q || fKind || fMade || fSend)
+  const listed = (rows: SumRow[]) => rows.filter((r) => r.key.startsWith('client:') || r.key.startsWith('company:') || r.key.startsWith('driver:'))
+  const keep = (kind: BillingDoc['kind'], r: SumRow) => {
+    const doc = docOf(kind, r.key)
+    return matchText(q, r.label, r.official, doc?.number) &&
+      (!fKind || fKind === kind) &&
+      (!fMade || (fMade === 'none' ? !doc : fMade === 'made' ? !!doc && !doc.edited : !!doc?.edited)) &&
+      (!fSend || (!!doc && (doc.sendStatus ?? '未送付') === fSend))
+  }
+  const inv = listed(byClient).filter((r) => keep('invoice', r))
+  const pay = listed(byPayee).filter((r) => keep('payment', r))
+  const manual = db.docs.filter((d) => d.month === month && d.manual)
+  const manualShown = manual.filter((d) => {
+    const to = withRecipient(db, d)
+    return matchText(q, to.toName, d.number) && (!fKind || fKind === d.kind) && fMade !== 'none' && (fMade !== 'made' || !d.edited) && (fMade !== 'edited' || d.edited) && (!fSend || (d.sendStatus ?? '未送付') === fSend)
+  })
+  const total = listed(byClient).length + listed(byPayee).length + manual.length
+  const shownCount = inv.length + pay.length + manualShown.length
   /** 帳票を開く（なければ受注案件一覧から作成） */
   const open = (kind: BillingDoc['kind'], key: string) => {
     const existing = docOf(kind, key)
@@ -75,7 +98,8 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
     <table>
       <thead><tr><th>宛先（略称）</th><th>正式名称</th><th className="right">件数</th><th className="right">金額（税抜）</th><th className="right">立替金</th><th>作成</th><th>送付状況</th><th></th></tr></thead>
       <tbody>
-        {rows.filter((r) => r.key.startsWith('client:') || r.key.startsWith('company:') || r.key.startsWith('driver:')).map((r) => {
+        {rows.length === 0 && <tr><td colSpan={8} className="muted">条件に合う帳票はありません。</td></tr>}
+        {rows.map((r) => {
           const ok = r.key !== 'client:none'
           const doc = docOf(kind, r.key)
           // 帳票を作った後に受注案件一覧（金額・立替金）が変わっていたら知らせる
@@ -121,25 +145,46 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
           <a className="small" href="#ledger">月の締めは「受注案件一覧」で行います</a>
         </div>
       )}
-      <div className="card">
-        <h3>請求書（請求先ごと）</h3>
-        {section('invoice', byClient)}
-      </div>
-      <div className="card">
-        <h3>支払明細書（支払先ごと）</h3>
-        {section('payment', byPayee)}
-        <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
-      </div>
-      <ManualDocs store={store} month={month} onOpen={onOpen} onCopy={onCopy} />
+      <FilterBar active={fActive} shown={shownCount} total={total} onClear={() => { setQ(''); setFKind(''); setFMade(''); setFSend('') }}>
+        <input className="q" placeholder="宛先・番号で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fKind} onChange={(e) => setFKind(e.target.value as typeof fKind)}>
+          <option value="">種類：すべて</option>
+          <option value="invoice">請求書</option>
+          <option value="payment">支払明細書</option>
+        </select>
+        <select value={fMade} onChange={(e) => setFMade(e.target.value as typeof fMade)}>
+          <option value="">作成：すべて</option>
+          <option value="none">未作成</option>
+          <option value="made">作成済み（編集なし）</option>
+          <option value="edited">編集済み</option>
+        </select>
+        <select value={fSend} onChange={(e) => setFSend(e.target.value as typeof fSend)}>
+          <option value="">送付状況：すべて</option>
+          {SEND_STATUSES.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </FilterBar>
+      {(!fKind || fKind === 'invoice') && (
+        <div className="card">
+          <h3>請求書（請求先ごと）</h3>
+          {section('invoice', inv)}
+        </div>
+      )}
+      {(!fKind || fKind === 'payment') && (
+        <div className="card">
+          <h3>支払明細書（支払先ごと）</h3>
+          {section('payment', pay)}
+          <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
+        </div>
+      )}
+      <ManualDocs store={store} list={manualShown} onOpen={onOpen} onCopy={onCopy} />
     </>
   )
 }
 
 
 /** 「＋ 新規作成」で作った帳票の一覧（受注案件一覧とは連動しない） */
-function ManualDocs({ store, month, onOpen, onCopy }: { store: Store; month: string; onOpen: (id: string) => void; onCopy: (id: string) => void }) {
+function ManualDocs({ store, list, onOpen, onCopy }: { store: Store; list: BillingDoc[]; onOpen: (id: string) => void; onCopy: (id: string) => void }) {
   const { db, update } = store
-  const list = db.docs.filter((d) => d.month === month && d.manual)
   if (!list.length) return null
   return (
     <div className="card">

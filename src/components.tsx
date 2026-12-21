@@ -70,6 +70,33 @@ export function normalizeNum(raw: string): string | null {
  * onChange には、ふつうの input と同じ形 { target: { value } } で数字の文字列（空欄は ''）を渡す。
  */
 /**
+ * 一覧の絞り込みの帯（管理系の画面で共通）。中に検索欄や選択欄を並べ、絞り込み中は件数と「絞り込みを解除」を出す。
+ */
+export function FilterBar({ children, active, shown, total, unit = '件', onClear }: {
+  children: ReactNode
+  active: boolean
+  shown: number
+  total: number
+  unit?: string
+  onClear: () => void
+}) {
+  return (
+    <div className="filter-bar" role="search">
+      {children}
+      <span className="small muted">{active ? `絞り込み中：${shown}${unit} / ${total}${unit}` : `${total}${unit}`}</span>
+      {active && <button className="ghost small" onClick={onClear}>絞り込みを解除</button>}
+    </div>
+  )
+}
+/** 文字で探す欄（全角・半角の空白で区切ると、すべてを含むものを探す） */
+export const matchText = (q: string, ...fields: (string | undefined | null)[]) => {
+  const words = q.trim().split(/[\s　]+/).filter(Boolean)
+  if (!words.length) return true
+  const hay = fields.filter(Boolean).join(' ')
+  return words.every((w) => hay.includes(w))
+}
+
+/**
  * 切り替えボタン（週／月 など）。選んだボタンの下の色の板が、横にすっと動いて移る。
  * 板の位置は選ばれているボタンの位置と幅を測って決める（文字の幅が違っても合う）。
  */

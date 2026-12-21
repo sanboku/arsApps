@@ -788,3 +788,9 @@ button.icon-btn { padding: 6px 12px; display: inline-flex; align-items: center; 
 .dark-chart .chart-tip .tip-total { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 6px; }
 .dark-chart .chart-tip .tip-row { font-size: 12.5px; padding: 2px 0; }
 .dark-chart .chart-tip .tip-row i { border-radius: 999px; width: 8px; height: 8px; }
+
+/* 絞り込みの帯（管理系の画面で共通） */
+.filter-bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 12px; }
+.filter-bar input:not([type='checkbox']), .filter-bar select { border-radius: 999px; background: #fff; border: 1px solid var(--line-strong); padding: 6px 14px; }
+.card .filter-bar input:not([type='checkbox']), .card .filter-bar select { background: #fff; }
+.filter-bar input.q { width: 220px; }

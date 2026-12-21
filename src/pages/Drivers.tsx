@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { orderedRowKeys, stampText, uid } from '../store'
 import type { Company, Driver, DriverKind } from '../types'
-import { Modal, RowEditButtons, useRowEdit } from '../components'
+import { FilterBar, Modal, RowEditButtons, matchText, useRowEdit } from '../components'
 import { Ic } from '../icons'
 
 const KIND_LABEL: Record<DriverKind, string> = { individual: '個人委託', company: '所属会社', employee: '自社正社員' }
@@ -139,16 +139,22 @@ function CompanyEditor({ store }: { store: Store }) {
   const { db, update } = store
   const [name, setName] = useState('')
   const row = useRowEdit<Company>()
+  const [q, setQ] = useState('')
+  const list = db.companies.filter((c) => matchText(q, c.name, c.officialName, c.address, c.zip, ...db.drivers.filter((d) => d.companyId === c.id).map((d) => `${d.displayName} ${d.fullName}`)))
   const setCompany = (id: string, patch: Partial<Company>) => update((db) => ({ ...db, companies: db.companies.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <section className="card">
       <h3>委託業者（所属会社）</h3>
       <p className="muted small">ドライバーが所属する委託業者を登録します。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p>
+      <FilterBar active={!!q} shown={list.length} total={db.companies.length} unit="社" onClear={() => setQ('')}>
+        <input className="q" placeholder="会社名・住所・所属ドライバーで探す" value={q} onChange={(e) => setQ(e.target.value)} />
+      </FilterBar>
       <div className="scroll-x">
         <table className="client-table">
           <thead><tr><th>略称（画面表示）</th><th>正式名称（支払明細書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>人数</th><th>最終更新</th><th></th></tr></thead>
           <tbody>
-            {db.companies.map((c) => {
+            {list.length === 0 && <tr><td colSpan={8} className="muted">条件に合う委託業者はありません。</td></tr>}
+            {list.map((c) => {
               const ed = row.editing(c.id) && row.draft ? row.draft : null
               const count = db.drivers.filter((d) => d.companyId === c.id).length
               return ed ? (

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { JOB_STATUS, monthDays, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import { JOB_STATUS, monthDays, today, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { Ic } from '../icons'
-import { JobForm, Modal, NumInput, StopList } from '../components'
+import { FilterBar, JobForm, Modal, NumInput, StopList, matchText } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
 /** 受注案件一覧（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
@@ -277,6 +277,18 @@ export default function Ledger({ store }: { store: Store }) {
 function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
   const { db } = store
   const [edit, setEdit] = useState<Rate | null>(null)
+  // 絞り込み：文字（名称・積み地・降ろし地・備考）、請求先、種類、適用期間
+  const [q, setQ] = useState('')
+  const [fClient, setFClient] = useState('')
+  const [fMode, setFMode] = useState<'' | 'fixed' | 'piece'>('')
+  const [fPeriod, setFPeriod] = useState<'' | 'all' | 'limited' | 'now'>('')
+  const t = today()
+  const rates = db.rates.filter((r) =>
+    matchText(q, r.name, r.note, ...(r.pickups ?? []), ...(r.dropoffs ?? [])) &&
+    (!fClient || (r.clientId ?? 'none') === fClient) &&
+    (!fMode || (r.mode ?? 'fixed') === fMode) &&
+    (!fPeriod || (fPeriod === 'all' ? !r.from && !r.to : fPeriod === 'limited' ? !!(r.from || r.to) : (!r.from || r.from <= t) && (!r.to || t <= r.to))))
+  const fActive = !!(q || fClient || fMode || fPeriod)
   const payeeLabel = (key: string) => {
     const p = payees.find((x) => x.key === key)
     return p ? (p.kind === 'driver' ? `${p.short}（個人）` : p.short) : key
@@ -290,11 +302,31 @@ function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
         </p>
         <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '', pickups: [''], dropoffs: [''], pickupTime: '', dropoffTime: '' })}>＋ 定番案件を追加</button>
       </div>
+      <FilterBar active={fActive} shown={rates.length} total={db.rates.length} onClear={() => { setQ(''); setFClient(''); setFMode(''); setFPeriod('') }}>
+        <input className="q" placeholder="名称・積み地・降ろし地で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fClient} onChange={(e) => setFClient(e.target.value)}>
+          <option value="">請求先：すべて</option>
+          {db.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value="none">（請求先なし）</option>
+        </select>
+        <select value={fMode} onChange={(e) => setFMode(e.target.value as typeof fMode)}>
+          <option value="">種類：すべて</option>
+          <option value="fixed">1件ごと</option>
+          <option value="piece">個配</option>
+        </select>
+        <select value={fPeriod} onChange={(e) => setFPeriod(e.target.value as typeof fPeriod)}>
+          <option value="">適用期間：すべて</option>
+          <option value="now">今日使えるもの</option>
+          <option value="all">通年</option>
+          <option value="limited">期間限定</option>
+        </select>
+      </FilterBar>
       <div className="scroll-x">
         <table>
           <thead><tr><th>名称</th><th>内容（積み地 〜 降ろし地）</th><th>時間</th><th>種類</th><th>請求先</th><th>適用期間</th><th className="right">請求額・単価</th><th className="right">支払額・単価（標準）</th><th>支払先ごとの支払額</th><th className="right">距離</th><th className="right">使用</th></tr></thead>
           <tbody>
-            {db.rates.map((r) => (
+            {rates.length === 0 && <tr><td colSpan={11} className="muted">条件に合う定番案件はありません。</td></tr>}
+            {rates.map((r) => (
               <tr key={r.id} className="clickable" onClick={() => setEdit(r)}>
                 <td><b>{r.name}</b>{r.note && <div className="small muted">{r.note}</div>}</td>
                 <td className="small">{r.pickups?.some(Boolean) ? routeText({ pickups: r.pickups, dropoffs: r.dropoffs ?? [] } as Job) : <span className="muted">—</span>}</td>
@@ -581,6 +613,10 @@ function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
 function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
   const { db } = store
   const [edit, setEdit] = useState<MonthlyCase | null>(null)
+  const [q, setQ] = useState('')
+  const [fClient, setFClient] = useState('')
+  const cases = db.monthlyCases.filter((c) => matchText(q, c.name, c.note, ...c.items.map((it) => it.name)) && (!fClient || (c.clientId ?? 'none') === fClient))
+  const fActive = !!(q || fClient)
   return (
     <div className="card">
       <div className="row">
@@ -589,11 +625,20 @@ function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
         </p>
         <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, note: '', items: [{ id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 月末集計案件を追加</button>
       </div>
+      <FilterBar active={fActive} shown={cases.length} total={db.monthlyCases.length} onClear={() => { setQ(''); setFClient('') }}>
+        <input className="q" placeholder="案件名・品目で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={fClient} onChange={(e) => setFClient(e.target.value)}>
+          <option value="">請求先：すべて</option>
+          {db.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value="none">（未設定）</option>
+        </select>
+      </FilterBar>
       <div className="scroll-x">
         <table>
           <thead><tr><th>案件名</th><th>請求先</th><th>品目と単価（請求／支払）</th></tr></thead>
           <tbody>
-            {db.monthlyCases.map((c) => (
+            {db.monthlyCases.length > 0 && cases.length === 0 && <tr><td colSpan={3} className="muted">条件に合う月末集計案件はありません。</td></tr>}
+            {cases.map((c) => (
               <tr key={c.id} className="clickable" onClick={() => setEdit(c)}>
                 <td><b>{c.name}</b>{c.note && <div className="small muted">{c.note}</div>}</td>
                 <td>{db.clients.find((x) => x.id === c.clientId)?.name ?? '（未設定）'}</td>
