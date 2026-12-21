@@ -17,8 +17,8 @@ export default function Vehicles({ store }: { store: Store }) {
         {list.map((v) => {
           const left = daysUntil(v.inspectionDate)
           return (
-            <div key={v.id} className={`card vehicle ${left <= 30 ? 'alert' : ''}`} onClick={() => setEdit(v)}>
-              <b>{v.name}</b>
+            <div key={v.id} className={`card vehicle ${left <= 30 ? 'alert' : ''}`}>
+              <div className="row"><b className="spacer">{v.name}</b><button className="ghost small" onClick={() => setEdit(v)}>編集</button></div>
               <div className="muted small">{v.plate}</div>
               <dl>
                 <dt>車検満了</dt><dd className={left <= 30 ? 'danger' : left <= 60 ? 'warn-text' : ''}>{v.inspectionDate}（あと{left}日）</dd>

@@ -413,20 +413,47 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
 function SettingsTab({ store }: { store: Store }) {
   const { db, update } = store
   const s = db.settings
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => update((db) => ({ ...db, settings: { ...db.settings, [k]: v } }))
+  // 「編集」で下書きを作り、「保存」で確定する
+  const [d, setD] = useState<Settings | null>(null)
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setD((x) => (x ? { ...x, [k]: v } : x))
+  const items: [string, string][] = [
+    ['会社名', s.companyName], ['電話番号', s.tel], ['郵便番号', s.zip], ['住所', s.address],
+    ['登録番号（インボイス）', s.invoiceNo], ['消費税率', `${s.taxRate}%`], ['軽減税率（雑貨の食品など）', `${s.reducedTaxRate ?? 8}%`], ['振込先（請求書に印字）', s.bank],
+  ]
   return (
     <div className="card form settings-form">
-      <p className="small muted">請求書・支払明細書の発行元として印字されます。{s.updatedBy && <>（最終更新：{stampText(s)}）</>}</p>
-      <div className="grid2">
-        <label className="field"><span>会社名</span><input value={s.companyName} onChange={(e) => set('companyName', e.target.value)} /></label>
-        <label className="field"><span>電話番号</span><input value={s.tel} onChange={(e) => set('tel', e.target.value)} /></label>
-        <label className="field"><span>郵便番号</span><input value={s.zip} onChange={(e) => set('zip', e.target.value)} /></label>
-        <label className="field"><span>住所</span><input value={s.address} onChange={(e) => set('address', e.target.value)} /></label>
-        <label className="field"><span>登録番号（インボイス）</span><input value={s.invoiceNo} onChange={(e) => set('invoiceNo', e.target.value)} placeholder="T から始まる13桁" /></label>
-        <label className="field"><span>消費税率(%)</span><NumInput min={0} value={s.taxRate} onChange={(e) => set('taxRate', +e.target.value)} /></label>
-        <label className="field"><span>軽減税率(%)（雑貨の食品など）</span><NumInput min={0} value={s.reducedTaxRate ?? 8} onChange={(e) => set('reducedTaxRate', +e.target.value)} /></label>
+      <div className="row">
+        <p className="small muted spacer">請求書・支払明細書・価格表の発行元として印字されます。{s.updatedBy && <>（最終更新：{stampText(s)}）</>}</p>
+        {!d && <button className="ghost" onClick={() => setD({ ...s, reducedTaxRate: s.reducedTaxRate ?? 8 })}>編集</button>}
       </div>
-      <label className="field"><span>振込先（請求書に印字）</span><input value={s.bank} onChange={(e) => set('bank', e.target.value)} /></label>
+      {!d ? (
+        <dl className="settings-view">
+          {items.map(([k, v]) => <div key={k} className="sv-row"><dt>{k}</dt><dd>{v || <span className="muted">（未入力）</span>}</dd></div>)}
+        </dl>
+      ) : (
+        <>
+          <div className="grid2">
+            <label className="field"><span>会社名</span><input value={d.companyName} onChange={(e) => set('companyName', e.target.value)} /></label>
+            <label className="field"><span>電話番号</span><input value={d.tel} onChange={(e) => set('tel', e.target.value)} /></label>
+            <label className="field"><span>郵便番号</span><input value={d.zip} onChange={(e) => set('zip', e.target.value)} /></label>
+            <label className="field"><span>住所</span><input value={d.address} onChange={(e) => set('address', e.target.value)} /></label>
+            <label className="field"><span>登録番号（インボイス）</span><input value={d.invoiceNo} onChange={(e) => set('invoiceNo', e.target.value)} placeholder="T から始まる13桁" /></label>
+            <label className="field"><span>消費税率(%)</span><NumInput min={0} value={d.taxRate} onChange={(e) => set('taxRate', +e.target.value)} /></label>
+            <label className="field"><span>軽減税率(%)（雑貨の食品など）</span><NumInput min={0} value={d.reducedTaxRate ?? 8} onChange={(e) => set('reducedTaxRate', +e.target.value)} /></label>
+          </div>
+          <label className="field"><span>振込先（請求書に印字）</span><input value={d.bank} onChange={(e) => set('bank', e.target.value)} /></label>
+          <div className="row">
+            <span className="spacer" />
+            <button className="ghost" onClick={() => setD(null)}>キャンセル</button>
+            <button onClick={() => {
+              if (JSON.stringify(d) === JSON.stringify({ ...s, reducedTaxRate: s.reducedTaxRate ?? 8 })) return setD(null) // 変更なし
+              if (!d.companyName.trim()) return alert('会社名を入力してください')
+              update((db) => ({ ...db, settings: { ...d, companyName: d.companyName.trim() } }))
+              setD(null)
+            }}>保存</button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

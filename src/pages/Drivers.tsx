@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { Store } from '../store'
-import { orderedRowKeys, uid } from '../store'
+import { orderedRowKeys, stampText, uid } from '../store'
 import type { Company, Driver, DriverKind } from '../types'
-import { Modal } from '../components'
+import { Modal, RowEditButtons, useRowEdit } from '../components'
 
 const KIND_LABEL: Record<DriverKind, string> = { individual: '個人委託', company: '所属会社', employee: '自社正社員' }
 
@@ -137,29 +137,52 @@ function DriverForm({ store, initial, onClose }: { store: Store; initial: Driver
 function CompanyEditor({ store }: { store: Store }) {
   const { db, update } = store
   const [name, setName] = useState('')
+  const row = useRowEdit<Company>()
   const setCompany = (id: string, patch: Partial<Company>) => update((db) => ({ ...db, companies: db.companies.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <section className="card">
       <h3>委託業者（所属会社）</h3>
-      <p className="muted small">ドライバーが所属する委託業者を登録します。画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p>
+      <p className="muted small">ドライバーが所属する委託業者を登録します。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p>
       <div className="scroll-x">
         <table className="client-table">
-          <thead><tr><th>略称（画面表示）</th><th>正式名称（支払明細書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>人数</th></tr></thead>
+          <thead><tr><th>略称（画面表示）</th><th>正式名称（支払明細書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>人数</th><th>最終更新</th><th></th></tr></thead>
           <tbody>
-            {db.companies.map((c) => (
-              <tr key={c.id}>
-                <td><input value={c.name} onChange={(e) => setCompany(c.id, { name: e.target.value })} /></td>
-                <td><input value={c.officialName ?? ''} placeholder={c.name} onChange={(e) => setCompany(c.id, { officialName: e.target.value })} /></td>
-                <td>
-                  <select value={c.honorific ?? '御中'} onChange={(e) => setCompany(c.id, { honorific: e.target.value })}>
-                    <option>御中</option><option>様</option>
-                  </select>
-                </td>
-                <td><input className="zip" value={c.zip ?? ''} onChange={(e) => setCompany(c.id, { zip: e.target.value })} /></td>
-                <td><input value={c.address ?? ''} onChange={(e) => setCompany(c.id, { address: e.target.value })} /></td>
-                <td>{db.drivers.filter((d) => d.companyId === c.id).length}名</td>
-              </tr>
-            ))}
+            {db.companies.map((c) => {
+              const ed = row.editing(c.id) && row.draft ? row.draft : null
+              const count = db.drivers.filter((d) => d.companyId === c.id).length
+              return ed ? (
+                <tr key={c.id} className="row-editing">
+                  <td><input value={ed.name} onChange={(e) => row.set({ name: e.target.value })} /></td>
+                  <td><input value={ed.officialName ?? ''} placeholder={ed.name} onChange={(e) => row.set({ officialName: e.target.value })} /></td>
+                  <td>
+                    <select value={ed.honorific ?? '御中'} onChange={(e) => row.set({ honorific: e.target.value })}>
+                      <option>御中</option><option>様</option>
+                    </select>
+                  </td>
+                  <td><input className="zip" value={ed.zip ?? ''} onChange={(e) => row.set({ zip: e.target.value })} /></td>
+                  <td><input value={ed.address ?? ''} onChange={(e) => row.set({ address: e.target.value })} /></td>
+                  <td>{count}名</td>
+                  <td className="stamp-cell">{stampText(c) || '—'}</td>
+                  <td><RowEditButtons editing onEdit={() => {}} onCancel={row.cancel} onSave={() => {
+                    if (!row.dirty) return row.cancel() // 変更なし
+                    if (!ed.name.trim()) return alert('略称を入力してください')
+                    setCompany(c.id, { ...ed, name: ed.name.trim() })
+                    row.cancel()
+                  }} /></td>
+                </tr>
+              ) : (
+                <tr key={c.id}>
+                  <td><b>{c.name}</b></td>
+                  <td>{c.officialName || <span className="muted">（略称と同じ）</span>}</td>
+                  <td>{c.honorific ?? '御中'}</td>
+                  <td>{c.zip}</td>
+                  <td>{c.address}</td>
+                  <td>{count}名</td>
+                  <td className="stamp-cell">{stampText(c) || '—'}</td>
+                  <td><RowEditButtons editing={false} onEdit={() => row.start(c)} onSave={() => {}} onCancel={() => {}} /></td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

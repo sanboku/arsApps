@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Store } from '../store'
 import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
-import { Modal, NumInput } from '../components'
+import { Modal, NumInput, RowEditButtons, useRowEdit } from '../components'
 import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
@@ -23,6 +23,8 @@ const lastShipped = (docs: BillingDoc[], products: Product[], clientId: string, 
 export function RetailRatesPage({ store }: { store: Store }) {
   const { db, update } = store
   const [tab, setTab] = useState(() => db.retailClients[0]?.id ?? '')
+  // 商品の行の編集（「編集」→「保存」）。価格・備考は表示中の請求先の分
+  const prow = useRowEdit<{ id: string; name: string; variants: string; unit: string; reduced: boolean; price: string; note: string }>()
   const [q, setQ] = useState('')
   const [onlyPriced, setOnlyPriced] = useState(false)
   const [draft, setDraft] = useState({ name: '', unit: '個', price: '', reduced: false, hasVariants: false, variants: '' })
@@ -37,24 +39,21 @@ export function RetailRatesPage({ store }: { store: Store }) {
   }
   const cid = client.id
   const setProduct = (id: string, patch: Partial<Product>) => update((db) => ({ ...db, products: db.products.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
-  const setPrice = (p: Product, v: string) => {
-    const by = { ...p.priceByClient }
-    if (v === '') delete by[cid]
-    else by[cid] = +v
-    setProduct(p.id, { priceByClient: by })
-  }
-  const setNote = (p: Product, v: string) => setProduct(p.id, { noteByClient: { ...p.noteByClient, [cid]: v } })
   const list = db.products.filter((p) => (!q || p.name.includes(q.trim())) && (!onlyPriced || p.priceByClient[cid] !== undefined))
   const priced = db.products.filter((p) => p.priceByClient[cid] !== undefined).length
   return (
     <div className="page wide">
       <p className="muted small">
-        請求先ごとに、商品の価格（税込）と備考を管理します。商品を追加すると、ほかの請求先にも価格が空欄のまま並びます（その請求先で扱うようになったら価格を入れてください）。
+        請求先ごとに、商品の価格（税込）と備考を管理します。各行の「編集」で書き換え、「保存」で確定します。商品を追加すると、ほかの請求先にも価格が空欄のまま並びます（その請求先で扱うようになったら価格を入れてください）。
         商品名・単位・税率・バリエーションはすべての請求先で共通です。雑貨の請求書で品名を入れると、その請求先の価格が自動で入ります。
       </p>
       <div className="tabs retail-tabs" role="tablist">
         {db.retailClients.map((c) => (
-          <button key={c.id} role="tab" aria-selected={c.id === cid} className={c.id === cid ? 'active' : ''} onClick={() => setTab(c.id)}>{c.name}</button>
+          <button key={c.id} role="tab" aria-selected={c.id === cid} className={c.id === cid ? 'active' : ''} onClick={() => {
+            if (prow.draft && !confirm('保存していない変更があります。破棄してタブを切り替えますか？')) return
+            prow.cancel()
+            setTab(c.id)
+          }}>{c.name}</button>
         ))}
       </div>
       <div className="toolbar">
@@ -73,23 +72,57 @@ export function RetailRatesPage({ store }: { store: Store }) {
             {list.length === 0 && <tr><td colSpan={9} className="muted">該当する商品はありません。</td></tr>}
             {list.map((p) => {
               const last = lastShipped(db.retailDocs, db.products, cid, p.id)
+              const ed = prow.editing(p.id) && prow.draft ? prow.draft : null
+              const tax = (r: boolean) => (r ? `軽減 ${db.settings.reducedTaxRate ?? 8}%` : `標準 ${db.settings.taxRate}%`)
+              if (ed) {
+                return (
+                  <tr key={p.id} className="row-editing">
+                    <td><input value={ed.name} title="商品名はすべての請求先で共通です" onChange={(e) => prow.set({ name: e.target.value })} /></td>
+                    <td><input className="variants" value={ed.variants} placeholder="なし（例：白、黒）" onChange={(e) => prow.set({ variants: e.target.value })} /></td>
+                    <td><input className="unit" value={ed.unit} onChange={(e) => prow.set({ unit: e.target.value })} /></td>
+                    <td>
+                      <select value={ed.reduced ? 'r' : 's'} onChange={(e) => prow.set({ reduced: e.target.value === 'r' })}>
+                        <option value="s">{tax(false)}</option>
+                        <option value="r">{tax(true)}</option>
+                      </select>
+                    </td>
+                    <td className="right"><NumInput className="num" min={0} value={ed.price} placeholder="未設定" onChange={(e) => prow.set({ price: e.target.value })} /></td>
+                    <td><input className="note" value={ed.note} onChange={(e) => prow.set({ note: e.target.value })} /></td>
+                    <td className="nowrap">{last ? last.replace(/-/g, '/') : <span className="muted">—</span>}</td>
+                    <td className="stamp-cell">{stampText(p) || '—'}</td>
+                    <td><RowEditButtons editing onEdit={() => {}} onCancel={prow.cancel} onSave={() => {
+                    if (!prow.dirty) return prow.cancel() // 変更なし
+                      const name = ed.name.trim()
+                      if (!name) return alert('商品名を入力してください')
+                      if (db.products.some((x) => x.id !== p.id && x.name === name)) return alert('同じ名前の商品がすでにあります')
+                      const variants = splitVariants(ed.variants)
+                      const priceByClient = { ...p.priceByClient }
+                      if (ed.price === '') delete priceByClient[cid]
+                      else priceByClient[cid] = +ed.price
+                      setProduct(p.id, { name, unit: ed.unit || '個', reduced: ed.reduced, variants: variants.length ? variants : undefined, priceByClient, noteByClient: { ...p.noteByClient, [cid]: ed.note } })
+                      prow.cancel()
+                    }} /></td>
+                  </tr>
+                )
+              }
               return (
                 <tr key={p.id} className={p.priceByClient[cid] === undefined ? 'no-price' : ''}>
-                  <td><input value={p.name} title="商品名はすべての請求先で共通です" onChange={(e) => setProduct(p.id, { name: e.target.value })} /></td>
-                  <td><VariantsInput value={p.variants} onChange={(v) => setProduct(p.id, { variants: v })} /></td>
-                  <td><input className="unit" value={p.unit} onChange={(e) => setProduct(p.id, { unit: e.target.value })} /></td>
-                  <td>
-                    <select value={p.reduced ? 'r' : 's'} onChange={(e) => setProduct(p.id, { reduced: e.target.value === 'r' })}>
-                      <option value="s">標準 {db.settings.taxRate}%</option>
-                      <option value="r">軽減 {db.settings.reducedTaxRate ?? 8}%</option>
-                    </select>
-                  </td>
-                  <td className="right"><NumInput className="num" min={0} value={p.priceByClient[cid] ?? ''} placeholder="未設定" onChange={(e) => setPrice(p, e.target.value)} /></td>
-                  <td><input className="note" value={p.noteByClient?.[cid] ?? ''} onChange={(e) => setNote(p, e.target.value)} /></td>
+                  <td><b>{p.name}</b></td>
+                  <td>{p.variants?.length ? p.variants.join('、') : <span className="muted">なし</span>}</td>
+                  <td>{p.unit}</td>
+                  <td>{tax(p.reduced)}</td>
+                  <td className="right">{p.priceByClient[cid] !== undefined ? `${p.priceByClient[cid].toLocaleString()}円` : <span className="muted">未設定</span>}</td>
+                  <td>{p.noteByClient?.[cid] ?? ''}</td>
                   <td className="nowrap">{last ? last.replace(/-/g, '/') : <span className="muted">—</span>}</td>
                   <td className="stamp-cell">{stampText(p) || '—'}</td>
                   <td>
-                    <button className="ghost small" onClick={() => confirm(`${p.name} を削除しますか？\nすべての請求先から消えます（作成済みの請求書の金額は変わりません）。`) && update((db) => ({ ...db, products: db.products.filter((x) => x.id !== p.id) }))}>削除</button>
+                    <RowEditButtons
+                      editing={false}
+                      onEdit={() => prow.start({ id: p.id, name: p.name, variants: (p.variants ?? []).join('、'), unit: p.unit, reduced: p.reduced, price: p.priceByClient[cid] !== undefined ? String(p.priceByClient[cid]) : '', note: p.noteByClient?.[cid] ?? '' })}
+                      onSave={() => {}}
+                      onCancel={() => {}}
+                      extra={<button className="ghost small" onClick={() => confirm(`${p.name} を削除しますか？\nすべての請求先から消えます（作成済みの請求書の金額は変わりません）。`) && update((db) => ({ ...db, products: db.products.filter((x) => x.id !== p.id) }))}>削除</button>}
+                    />
                   </td>
                 </tr>
               )
@@ -129,23 +162,6 @@ export function RetailRatesPage({ store }: { store: Store }) {
 
 /** バリエーションの入力（「、」「,」区切り）。入力中の文字はそのまま保ち、欄を離れたときに整える */
 const splitVariants = (v: string) => [...new Set(v.split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean))]
-function VariantsInput({ value, onChange }: { value?: string[]; onChange: (v: string[] | undefined) => void }) {
-  const [text, setText] = useState((value ?? []).join('、'))
-  return (
-    <input
-      className="variants"
-      value={text}
-      placeholder="なし"
-      title="色などのバリエーションを「、」で区切って入れます"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const v = splitVariants(text)
-        setText(v.join('、'))
-        onChange(v.length ? v : undefined)
-      }}
-    />
-  )
-}
 
 /** 請求先ごとの価格表（A4で印刷・PDF保存）。価格が入っている商品だけを載せる（バリエーションは分けない） */
 function PriceList({ store, clientId, onClose }: { store: Store; clientId: string; onClose: () => void }) {
@@ -240,36 +256,58 @@ function PriceList({ store, clientId, onClose }: { store: Store; clientId: strin
 export function RetailClientsPage({ store }: { store: Store }) {
   const { db, update } = store
   const [name, setName] = useState('')
+  const crow = useRowEdit<RetailClient>()
   const setClient = (id: string, patch: Partial<RetailClient>) => update((db) => ({ ...db, retailClients: db.retailClients.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <div className="page">
-      <p className="muted small">雑貨の請求先です（運送の請求先とは別に管理します）。画面には「略称」を表示し、請求書には「正式名称・敬称・郵便番号・住所」を印字します。</p>
+      <p className="muted small">雑貨の請求先です（運送の請求先とは別に管理します）。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、請求書には「正式名称・敬称・郵便番号・住所」を印字します。</p>
       <div className="card scroll-x">
         <table className="client-table">
           <thead><tr><th>略称（画面表示）</th><th>正式名称（請求書）</th><th>敬称</th><th>郵便番号</th><th>住所</th><th>請求書</th><th>最終更新</th><th></th></tr></thead>
           <tbody>
-            {db.retailClients.map((c) => (
-              <tr key={c.id}>
-                <td><input value={c.name} onChange={(e) => setClient(c.id, { name: e.target.value })} /></td>
-                <td><input value={c.officialName ?? ''} placeholder={c.name} onChange={(e) => setClient(c.id, { officialName: e.target.value })} /></td>
-                <td>
-                  <select value={c.honorific ?? '御中'} onChange={(e) => setClient(c.id, { honorific: e.target.value })}>
-                    <option>御中</option><option>様</option>
-                  </select>
-                </td>
-                <td><input className="zip" value={c.zip ?? ''} onChange={(e) => setClient(c.id, { zip: e.target.value })} /></td>
-                <td><input value={c.address ?? ''} onChange={(e) => setClient(c.id, { address: e.target.value })} /></td>
-                <td>{db.retailDocs.filter((d) => d.partyKey === `retail:${c.id}`).length}件</td>
-                <td className="stamp-cell">{stampText(c) || '—'}</td>
-                <td>
-                  <button className="ghost small" onClick={() => {
-                    const n = db.retailDocs.filter((d) => d.partyKey === `retail:${c.id}`).length
-                    if (n) return alert(`${c.name} の請求書が${n}件あるため削除できません。`)
-                    if (confirm(`${c.name} を削除しますか？`)) update((db) => ({ ...db, retailClients: db.retailClients.filter((x) => x.id !== c.id) }))
-                  }}>削除</button>
-                </td>
-              </tr>
-            ))}
+            {db.retailClients.map((c) => {
+              const ed = crow.editing(c.id) && crow.draft ? crow.draft : null
+              const docs = db.retailDocs.filter((d) => d.partyKey === `retail:${c.id}`).length
+              return ed ? (
+                <tr key={c.id} className="row-editing">
+                  <td><input value={ed.name} onChange={(e) => crow.set({ name: e.target.value })} /></td>
+                  <td><input value={ed.officialName ?? ''} placeholder={ed.name} onChange={(e) => crow.set({ officialName: e.target.value })} /></td>
+                  <td>
+                    <select value={ed.honorific ?? '御中'} onChange={(e) => crow.set({ honorific: e.target.value })}>
+                      <option>御中</option><option>様</option>
+                    </select>
+                  </td>
+                  <td><input className="zip" value={ed.zip ?? ''} onChange={(e) => crow.set({ zip: e.target.value })} /></td>
+                  <td><input value={ed.address ?? ''} onChange={(e) => crow.set({ address: e.target.value })} /></td>
+                  <td>{docs}件</td>
+                  <td className="stamp-cell">{stampText(c) || '—'}</td>
+                  <td><RowEditButtons editing onEdit={() => {}} onCancel={crow.cancel} onSave={() => {
+                    if (!crow.dirty) return crow.cancel() // 変更なし
+                    if (!ed.name.trim()) return alert('略称を入力してください')
+                    setClient(c.id, { ...ed, name: ed.name.trim() })
+                    crow.cancel()
+                  }} /></td>
+                </tr>
+              ) : (
+                <tr key={c.id}>
+                  <td><b>{c.name}</b></td>
+                  <td>{c.officialName || <span className="muted">（略称と同じ）</span>}</td>
+                  <td>{c.honorific ?? '御中'}</td>
+                  <td>{c.zip}</td>
+                  <td>{c.address}</td>
+                  <td>{docs}件</td>
+                  <td className="stamp-cell">{stampText(c) || '—'}</td>
+                  <td>
+                    <RowEditButtons editing={false} onEdit={() => crow.start(c)} onSave={() => {}} onCancel={() => {}} extra={
+                      <button className="ghost small" onClick={() => {
+                        if (docs) return alert(`${c.name} の請求書が${docs}件あるため削除できません。`)
+                        if (confirm(`${c.name} を削除しますか？`)) update((db) => ({ ...db, retailClients: db.retailClients.filter((x) => x.id !== c.id) }))
+                      }}>削除</button>
+                    } />
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
         <div className="row">

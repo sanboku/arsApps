@@ -68,6 +68,44 @@ export function normalizeNum(raw: string): string | null {
  * 入力中は打ったまま表示し、入力欄から離れると 3桁区切りで表示する。
  * onChange には、ふつうの input と同じ形 { target: { value } } で数字の文字列（空欄は ''）を渡す。
  */
+/**
+ * 表の1行を「編集」→「保存」で直すための下書き。編集中の行だけ入力欄にし、保存を押すまでデータは変わらない。
+ * 別の行の編集を始めるとき、保存していない変更があれば確認する。
+ */
+export function useRowEdit<T extends { id: string }>() {
+  const [draft, setDraft] = useState<T | null>(null)
+  const [orig, setOrig] = useState<string>('')
+  const dirty = !!draft && JSON.stringify(draft) !== orig
+  return {
+    draft,
+    /** 編集を始めてから中身が変わったか（変わっていなければ保存しても記録しない） */
+    dirty,
+    editing: (id: string) => draft?.id === id,
+    start: (row: T) => {
+      if (dirty && !confirm('保存していない変更があります。破棄して、別の行の編集を始めますか？')) return
+      setDraft({ ...row })
+      setOrig(JSON.stringify(row))
+    },
+    set: (patch: Partial<T>) => setDraft((d) => (d ? { ...d, ...patch } : d)),
+    cancel: () => setDraft(null),
+  }
+}
+
+/** 行の操作ボタン：表示中は「編集」、編集中は「保存」「キャンセル」 */
+export function RowEditButtons({ editing, onEdit, onSave, onCancel, extra }: { editing: boolean; onEdit: () => void; onSave: () => void; onCancel: () => void; extra?: ReactNode }) {
+  return editing ? (
+    <span className="row-edit-btns">
+      <button className="small" onClick={onSave}>保存</button>
+      <button className="ghost small" onClick={onCancel}>キャンセル</button>
+    </span>
+  ) : (
+    <span className="row-edit-btns">
+      <button className="ghost small" onClick={onEdit}>編集</button>
+      {extra}
+    </span>
+  )
+}
+
 export function NumInput({ value, onChange, className, onFocus, onBlur, min: _min, max: _max, ...rest }: {
   value: number | string | undefined | null
   onChange?: (e: { target: { value: string } }) => void

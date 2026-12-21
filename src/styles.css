@@ -321,7 +321,7 @@ tr.clickable { cursor: pointer; }
 
 /* vehicles */
 .vehicle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.vehicle { cursor: pointer; margin: 0; }
+.vehicle { margin: 0; }
 .vehicle:hover { border-color: var(--primary); }
 .vehicle.alert { border-color: var(--danger); background: #fef2f2; }
 .vehicle dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 10px 0 0; font-size: 13px; }
@@ -574,3 +574,13 @@ tr.row-off td { color: #b3b8cf; }
   .doc-lines tr { break-inside: avoid; }
   .doc-note.empty { display: none; }
 }
+
+/* 表の「編集」→「保存」 */
+.row-edit-btns { display: inline-flex; gap: 4px; white-space: nowrap; }
+tr.row-editing td { background: #f5f8ff; }
+.view-cell { min-height: 1.5em; }
+.swatch { display: inline-block; width: 18px; height: 18px; border-radius: 4px; vertical-align: middle; border: 1px solid #0002; }
+.settings-view { display: grid; grid-template-columns: 180px 1fr; gap: 6px 16px; margin: 0; }
+.settings-view .sv-row { display: contents; }
+.settings-view dt { color: var(--muted); font-size: 13px; }
+.settings-view dd { margin: 0; white-space: pre-wrap; }
