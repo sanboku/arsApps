@@ -57,6 +57,18 @@ export const byTime = (a: Job, b: Job) =>
   (a.pickupTime || a.dropoffTime).localeCompare(b.pickupTime || b.dropoffTime) || (a.groupIndex ?? 0) - (b.groupIndex ?? 0)
 
 /** カード等に出す行先表示。降ろし地が空なら業務名（積み地欄）のみ */
+/** 文の先頭にある請求先の名前（略称・正式名称）を外す。外すと空になる場合はそのまま */
+export function stripClientName(text: string, client?: { name: string; officialName?: string }) {
+  if (!client) return text
+  const names = [client.officialName, client.name].filter((n): n is string => !!n).sort((a, b) => b.length - a.length)
+  for (const n of names) {
+    if (text.startsWith(n)) {
+      const rest = text.slice(n.length).replace(/^[\s　・:：]+/, '')
+      return rest || text
+    }
+  }
+  return text
+}
 export const routeText = (j: Job) => {
   const p = j.pickups.filter(Boolean).join('・')
   const d = j.dropoffs.filter(Boolean).join('・')

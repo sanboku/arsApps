@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { MonthlyRow, Payee, Store } from '../store'
-import { JOB_STATUS, monthDays, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
+import { JOB_STATUS, monthDays, stripClientName, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { Ic } from '../icons'
 import { JobForm, Modal, NumInput, StopList } from '../components'
@@ -35,6 +35,8 @@ export default function Ledger({ store }: { store: Store }) {
   const client = (j: Job) => db.clients.find((c) => c.id === j.clientId)
   const driver = (j: Job) => db.drivers.find((d) => d.id === j.driverId)
   const payee = (j: Job) => payeeOf(db, j.driverId)
+  /** 内容：請求先の列があるので、先頭の請求先の名前は外して表示する */
+  const content = (j: Job) => stripClientName(routeText(j), client(j))
   const jobs = monthJobs.filter((j) =>
     (!clientFilter || (j.clientId ?? 'none') === clientFilter) &&
     (!payeeFilter || (payee(j)?.key ?? 'none') === payeeFilter) &&
@@ -85,7 +87,7 @@ export default function Ledger({ store }: { store: Store }) {
       日付: (j.days ?? 1) > 1 ? `${j.date}〜${jobEnd(j)}` : j.date,
       担当者: driver(j)?.displayName ?? '未定',
       所属: payee(j)?.kind === 'driver' ? '個人' : payee(j)?.short ?? '',
-      内容: `${routeText(j)}${j.piece ? ` 個配 ${pieceText(j.piece, j.piece.billUnit)}` : ''}`,
+      内容: `${content(j)}${j.piece ? ` 個配 ${pieceText(j.piece, j.piece.billUnit)}` : ''}`,
       距離km: j.distance ?? '',
       立替金: j.advance ?? '',
       請求先: client(j)?.name ?? '',
@@ -208,7 +210,7 @@ export default function Ledger({ store }: { store: Store }) {
                       <td className="nowrap">{driver(j)?.displayName ?? <b className="danger">未定</b>}</td>
                       <td className="nowrap">{p ? (p.kind === 'driver' ? <span className="muted">個人</span> : p.short) : '—'}</td>
                       <td>
-                        <button className="link" onClick={() => setEditJob(j)}>{routeText(j)}</button>{j.groupId && <span className="small muted">（複数台）</span>}
+                        <button className="link" onClick={() => setEditJob(j)} title={routeText(j)}>{content(j)}</button>{j.groupId && <span className="small muted">（複数台）</span>}
                         {j.piece && (
                           <div className="piece-cell small">
                             <span className="badge piece">個配</span>
@@ -479,7 +481,7 @@ function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRo
               return [
                 <tr key={`${r.c.id}-bill`} className="m-head">
                   <td>{status(r.billEntry)}</td>
-                  <td><b>{r.c.name}</b><div className="small muted"><i className="dot" style={{ background: cl?.color }} />{cl?.name ?? '請求先未設定'}</div></td>
+                  <td><b title={r.c.name}>{stripClientName(r.c.name, cl)}</b><div className="small muted"><i className="dot" style={{ background: cl?.color }} />{cl?.name ?? '請求先未設定'}</div></td>
                   <td className="nowrap">請求（先方データ）</td>
                   <td className="muted">—</td>
                   <td className="right">{r.days}日{r.unassigned > 0 && <div className="small danger">未定 {r.unassigned}日</div>}</td>

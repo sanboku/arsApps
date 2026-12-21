@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { NumInput } from '../components'
 import { Ic } from '../icons'
 import * as XLSX from 'xlsx'
-import { addDays, findProduct, itemName, productPrice, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
+import { addDays, stripClientName, findProduct, itemName, productPrice, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
 import type { BillingDoc, DB, DocLine, Job, Product, SendStatus, Settings } from '../types'
 
 /** 帳票の対象となる案件（請求書は請求先ごと、支払明細書は支払先ごと） */
@@ -135,16 +135,7 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   // 請求書：宛先の請求先の名前は摘要に書かない（例：A物流あての請求書で「A物流 定期便」→「定期便」）
   if (kind === 'invoice') {
     const c = db.clients.find((x) => `client:${x.id}` === partyKey)
-    const names = [c?.officialName, c?.name].filter((n): n is string => !!n).sort((a, b) => b.length - a.length)
-    for (const l of lines) {
-      for (const n of names) {
-        if (l.text.startsWith(n)) {
-          const rest = l.text.slice(n.length).replace(/^[\s　・:：]+/, '')
-          if (rest) l.text = rest
-          break
-        }
-      }
-    }
+    for (const l of lines) l.text = stripClientName(l.text, c)
   }
   return {
     id: uid(),
