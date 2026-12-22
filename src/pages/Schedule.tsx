@@ -452,7 +452,7 @@ export default function Schedule({ store }: { store: Store }) {
                 <tr key={`${row.key}_${half}`} className={`${half} ${row.kind === 'none' ? 'row-none' : row.kind === 'company' ? 'row-company' : ''} ${rowOver && rowOver.key === rowKeyOf(row) ? (rowOver.after ? (half === 'pm' ? 'drop-after' : '') : half === 'am' ? 'drop-before' : '') : ''}`}>
                   {half === 'am' && (
                     <th
-                      className={`sticky ${row.kind !== 'none' ? 'row-movable' : ''} ${rowDrag === rowKeyOf(row) ? 'row-dragging' : ''} ${rowOver?.key === rowKeyOf(row) ? (rowOver.after ? 'row-drop-after' : 'row-drop-before') : ''}`}
+                      className={`sticky ${row.kind !== 'none' ? 'row-movable' : ''} ${rowDrag && rowDrag === rowKeyOf(row) ? 'row-dragging' : ''} ${rowOver?.key === rowKeyOf(row) ? (rowOver.after ? 'row-drop-after' : 'row-drop-before') : ''}`}
                       rowSpan={2}
                       title={`${row.kind === 'company' ? `${row.label}（${row.driverIds.length}名）` : row.label}${row.kind !== 'none' ? '\nドラッグで行の順番を入れ替え' : ''}`}
                       draggable={row.kind !== 'none'}
