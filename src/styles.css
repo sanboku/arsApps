@@ -812,3 +812,14 @@ button.icon-btn { padding: 6px 12px; display: inline-flex; align-items: center; 
 .card > .with-info:first-child { margin-top: 0; }
 .doc-toolbar .info-btn { background: #fff; }
 .modal-head { gap: 8px; }
+
+/* 予定表の上部：ボタンを1行に並べる（狭い画面では折り返す） */
+.sched-toolbar { flex-wrap: nowrap; gap: 8px; }
+.sched-toolbar .row { flex-wrap: nowrap; gap: 6px; }
+.sched-toolbar input[type='date'] { width: 132px; padding-left: 10px; padding-right: 8px; }
+.sched-toolbar .range-title { white-space: nowrap; }
+.sched-toolbar button:not(.info-btn) { white-space: nowrap; padding: 7px 11px; font-size: 13px; }
+.sched-toolbar .row > .inline, .sched-toolbar .row > a { font-size: 12px; }
+.sched-toolbar button.icon-btn { padding: 6px 10px; }
+.sched-toolbar .inline { white-space: nowrap; }
+@media (max-width: 1340px) { .sched-toolbar, .sched-toolbar .row { flex-wrap: wrap; } }

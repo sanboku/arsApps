@@ -331,7 +331,7 @@ export default function Schedule({ store }: { store: Store }) {
 
   return (
     <div className="page wide">
-      <div className="toolbar">
+      <div className="toolbar sched-toolbar">
         <SlideSeg label="表示の切り替え" options={[['week', '週'], ['month', '月']]} value={mode} onChange={setMode} />
         <div className="row">
           <button className="ghost icon-btn" onClick={() => move(-1)} aria-label="前へ"><Ic name="left" size={16} /></button>
@@ -340,13 +340,14 @@ export default function Schedule({ store }: { store: Store }) {
           <b className="range-title">{title}</b>
           <input type="date" value={cursor} onChange={(e) => e.target.value && setCursor(e.target.value)} />
         </div>
+        <span className="spacer" />
         <div className="row">
           <button onClick={() => setForm({ initial: { date: defaultDate() }, isNew: true, tab: 'job' })}>＋ 案件・休暇登録</button>
           <button className="secondary" onClick={() => setMemoForm({ date: defaultDate() })}><Ic name="note" /> メモ追加</button>
           <button className="secondary" onClick={() => setMemoListOpen(true)}><Ic name="list" /> メモ一覧（{db.memos.length}）</button>
           <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}><Ic name="search" /> 検索{searchActive ? `（${results.length}件）` : ''}</button>
-          <label className="inline small"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示ドライバーも表示</label>
-          <a className="small" href="#drivers" title="委託会社の中のドライバーの順番は、ドライバー管理画面の「予定表の表示順」で変更します">↕ 表示順の詳細設定</a>
+          <label className="inline small" title="ふだん予定表に出さないドライバーも表示します"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示も表示</label>
+          <a className="small nowrap" href="#drivers" title="表示順の詳細設定（委託会社の中のドライバーの順番は、ドライバー管理画面の「予定表の表示順」で変更します）">↕ 表示順</a>
           <Info label="この画面の説明">
             <ul>
               <li>カードをドラッグすると日付・担当を変えられます（Ctrl／Option を押しながらでコピー）。</li>
