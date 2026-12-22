@@ -128,7 +128,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
                     {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
                   </select>
                 ) : <span className="muted">—</span>}
-                {doc?.sendStatus === '送付済み' && doc.sentAt && <div className="small muted">{fmtMD(doc.sentAt)} 送付</div>}
+                <div className="small muted send-date">{doc?.sendStatus === '送付済み' && doc.sentAt ? `${fmtMD(doc.sentAt)} 送付` : '\u00a0'}</div>
               </td>
               <td className="nowrap">
                 {ok && <button className="small" onClick={(e) => { e.stopPropagation(); open(kind, r.key) }}>{doc ? '開く' : '作成して開く'}</button>}
@@ -208,7 +208,7 @@ function ManualDocs({ store, list, onOpen }: { store: Store; list: BillingDoc[];
                   }}>
                     {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
                   </select>
-                  {d.sendStatus === '送付済み' && d.sentAt && <div className="small muted">{fmtMD(d.sentAt)} 送付</div>}
+                  <div className="small muted send-date">{d.sendStatus === '送付済み' && d.sentAt ? `${fmtMD(d.sentAt)} 送付` : '\u00a0'}</div>
                 </td>
                 <td className="small muted">{stampText(d) || '—'}</td>
                 <td className="nowrap" onClick={(e) => e.stopPropagation()}>

@@ -867,3 +867,4 @@ button.icon-btn { padding: 6px 12px; display: inline-flex; align-items: center; 
 .doc-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 20px; }
 @media (max-width: 900px) { .doc-form-grid { grid-template-columns: 1fr 1fr; } }
 @media print { .doc-tip { display: none !important; } }
+select[class^="send-"] { width: 100px; }

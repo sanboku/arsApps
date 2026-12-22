@@ -429,7 +429,7 @@ export function RetailDocsPage({ store }: { store: Store }) {
                     }}>
                       {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
                     </select>
-                    {d.sendStatus === '送付済み' && d.sentAt && <div className="small muted">{fmtMD(d.sentAt)} 送付</div>}
+                    <div className="small muted send-date">{d.sendStatus === '送付済み' && d.sentAt ? `${fmtMD(d.sentAt)} 送付` : '\u00a0'}</div>
                   </td>
                   <td className="small muted">{stampText(d) || '—'}</td>
                   <td className="nowrap" onClick={(e) => e.stopPropagation()}>
