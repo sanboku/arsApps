@@ -12,6 +12,8 @@ export default function Docs({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [openDoc, setOpenDoc] = useState<string | null>(null)
+  const [editNow, setEditNow] = useState(false) // 新規作成・複製の直後は編集画面で開く
+  const openView = (id: string | null) => { setEditNow(false); setOpenDoc(id) }
   const [creating, setCreating] = useState(false)
   const [copying, setCopying] = useState<string | null>(null) // 複製する帳票のID
   const closed = isClosed(db, `${month}-01`)
@@ -27,24 +29,26 @@ export default function Docs({ store }: { store: Store }) {
         <span className="spacer" />
         <button onClick={() => setCreating(true)}>＋ 新規作成</button>
       </div>
-      {creating && <NewDocForm store={store} month={month} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenDoc(id) }} />}
+      {creating && <NewDocForm store={store} month={month} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenDoc(id); setEditNow(true) }} />}
       {copying && db.docs.find((d) => d.id === copying) && (
         <CopyDocForm
           store={store}
           src={db.docs.find((d) => d.id === copying)!}
           onClose={() => setCopying(null)}
-          onCreated={(id, m) => { setCopying(null); setOpenDoc(null); setMonth(m); setOpenDoc(id) }}
+          onCreated={(id, m) => { setCopying(null); setMonth(m); setOpenDoc(id); setEditNow(true) }}
         />
       )}
-      <DocLists store={store} month={month} closed={closed} onOpen={setOpenDoc} onCopy={setCopying} byClient={byClient} byPayee={byPayee} />
+      <DocLists store={store} month={month} closed={closed} onOpen={openView} byClient={byClient} byPayee={byPayee} />
       {openDoc && db.docs.find((d) => d.id === openDoc) && (
         <DocEditor
+          key={`${openDoc}-${editNow}`}
+          startEditing={editNow}
           doc={withRecipient(db, db.docs.find((d) => d.id === openDoc)!)}
           settings={db.settings}
           onChange={(doc) => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === doc.id ? doc : d)) }))}
-          onRegenerate={db.docs.find((d) => d.id === openDoc)!.manual ? undefined : () => update((db) => ({ ...db, docs: db.docs.map((d) => (d.id === openDoc ? { ...buildDoc(db, d.month, d.kind, d.partyKey, d.number), id: d.id, sendStatus: d.sendStatus, sentAt: d.sentAt } : d)) }))}
+          onRegenerate={db.docs.find((d) => d.id === openDoc)!.manual ? undefined : () => { const d = db.docs.find((x) => x.id === openDoc)!; return withRecipient(db, buildDoc(db, d.month, d.kind, d.partyKey, d.number)) }}
           onDuplicate={() => { setCopying(openDoc); setOpenDoc(null) }}
-          onClose={() => setOpenDoc(null)}
+          onClose={() => openView(null)}
         />
       )}
     </div>
@@ -52,12 +56,11 @@ export default function Docs({ store }: { store: Store }) {
 }
 
 /** 帳票タブ：請求先ごとの請求書・支払先ごとの支払明細書を作成・編集・PDF出力（締め前でも作成できる） */
-function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
+function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
   store: Store
   month: string
   closed: boolean
   onOpen: (id: string) => void
-  onCopy: (id: string) => void
   byClient: SumRow[]
   byPayee: SumRow[]
 }) {
@@ -105,8 +108,8 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
           // 帳票を作った後に受注案件一覧（金額・立替金）が変わっていたら知らせる
           const changed = doc && doc.sourceTotal !== undefined && doc.sourceTotal !== partyTotal(db, month, kind, r.key)
           return (
-            <tr key={r.key}>
-              <td>{r.label}</td>
+            <tr key={r.key} className={ok ? 'clickable' : ''} onClick={() => ok && open(kind, r.key)} title={ok ? (doc ? 'クリックで帳票を開きます' : 'クリックで受注案件一覧から帳票を作って開きます') : undefined}>
+              <td><b>{r.label}</b></td>
               <td className="muted">{r.official ?? ''}</td>
               <td className="right">{r.count}</td>
               <td className="right">{yen(kind === 'invoice' ? r.bill : r.pay)}</td>
@@ -116,7 +119,7 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
                 {doc?.updatedBy && <div className="small muted">最終更新：{stampText(doc)}</div>}
                 {changed && <div className="small warn-text">作成後に受注案件一覧が変わっています</div>}
               </td>
-              <td>
+              <td onClick={(e) => e.stopPropagation()}>
                 {doc ? (
                   <select className={`send-${doc.sendStatus ?? '未送付'}`} value={doc.sendStatus ?? '未送付'} onChange={(e) => {
                     const v = e.target.value as SendStatus
@@ -128,8 +131,7 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
                 {doc?.sendStatus === '送付済み' && doc.sentAt && <div className="small muted">{fmtMD(doc.sentAt)} 送付</div>}
               </td>
               <td className="nowrap">
-                {ok && <button className="small" onClick={() => open(kind, r.key)}>{doc ? '編集' : '作成して編集'}</button>}
-                {doc && <>{' '}<button className="ghost small" onClick={() => onCopy(doc.id)} title="この帳票の中身をコピーして新しい帳票を作ります">複製</button></>}
+                {ok && <button className="small" onClick={(e) => { e.stopPropagation(); open(kind, r.key) }}>{doc ? '開く' : '作成して開く'}</button>}
               </td>
             </tr>
           )
@@ -143,7 +145,7 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
         <Info label="この画面の説明" badge={closed ? 0 : 1}>
           {!closed && <p className="warn-text">この月はまだ締めていません。</p>}
           {!closed && <p>帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に受注案件一覧が変わっています」と表示されるので、帳票の「受注案件一覧から作り直す」で更新してください）。月の締めは<a href="#ledger">「受注案件一覧」</a>で行います。</p>}
-          <p>「作成して編集」で受注案件一覧の内容から帳票を作ります。右上の「＋ 新規作成」で白紙の帳票も作れます。</p>
+          <p>行をクリックすると帳票の画面が開きます（まだ作っていない帳票は、受注案件一覧の内容から作って開きます）。帳票の画面で「編集」「印刷」「PDF保存」「複製」ができます。右上の「＋ 新規作成」で白紙の帳票も作れます。</p>
           <p>自社正社員・担当者未定の案件は支払明細書の対象外です。</p>
         </Info>
         <input className="q" placeholder="宛先・番号で探す" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -175,14 +177,14 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
           {section('payment', pay)}
         </div>
       )}
-      <ManualDocs store={store} list={manualShown} onOpen={onOpen} onCopy={onCopy} />
+      <ManualDocs store={store} list={manualShown} onOpen={onOpen} />
     </>
   )
 }
 
 
 /** 「＋ 新規作成」で作った帳票の一覧（受注案件一覧とは連動しない） */
-function ManualDocs({ store, list, onOpen, onCopy }: { store: Store; list: BillingDoc[]; onOpen: (id: string) => void; onCopy: (id: string) => void }) {
+function ManualDocs({ store, list, onOpen }: { store: Store; list: BillingDoc[]; onOpen: (id: string) => void }) {
   const { db, update } = store
   if (!list.length) return null
   return (
@@ -194,12 +196,12 @@ function ManualDocs({ store, list, onOpen, onCopy }: { store: Store; list: Billi
           {list.map((d) => {
             const to = withRecipient(db, d)
             return (
-              <tr key={d.id}>
+              <tr key={d.id} className="clickable" onClick={() => onOpen(d.id)} title="クリックで帳票を開きます">
                 <td>{d.kind === 'invoice' ? '請求書' : '支払明細書'}</td>
                 <td>{d.number}</td>
                 <td>{to.toName || <span className="muted">（宛先なし）</span>}</td>
                 <td className="right">{yen(d.lines.reduce((s, l) => s + (l.amount || 0), 0))}</td>
-                <td>
+                <td onClick={(e) => e.stopPropagation()}>
                   <select className={`send-${d.sendStatus ?? '未送付'}`} value={d.sendStatus ?? '未送付'} onChange={(e) => {
                     const v = e.target.value as SendStatus
                     update((db) => ({ ...db, docs: db.docs.map((x) => (x.id === d.id ? { ...x, sendStatus: v, sentAt: v === '送付済み' ? today() : x.sentAt } : x)) }))
@@ -209,9 +211,8 @@ function ManualDocs({ store, list, onOpen, onCopy }: { store: Store; list: Billi
                   {d.sendStatus === '送付済み' && d.sentAt && <div className="small muted">{fmtMD(d.sentAt)} 送付</div>}
                 </td>
                 <td className="small muted">{stampText(d) || '—'}</td>
-                <td className="nowrap">
-                  <button className="small" onClick={() => onOpen(d.id)}>編集</button>{' '}
-                  <button className="ghost small" onClick={() => onCopy(d.id)}>複製</button>{' '}
+                <td className="nowrap" onClick={(e) => e.stopPropagation()}>
+                  <button className="small" onClick={() => onOpen(d.id)}>開く</button>{' '}
                   <button className="ghost small" onClick={() => confirm(`${d.number} を削除しますか？`) && update((db) => ({ ...db, docs: db.docs.filter((x) => x.id !== d.id) }))}>削除</button>
                 </td>
               </tr>

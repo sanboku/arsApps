@@ -377,6 +377,7 @@ export function RetailDocsPage({ store }: { store: Store }) {
   const { db, update } = store
   const [month, setMonth] = useMonth()
   const [openDoc, setOpenDoc] = useState<string | null>(null)
+  const [editNow, setEditNow] = useState(false) // 新規作成・複製の直後は編集画面で開く
   const [creating, setCreating] = useState<'new' | string | null>(null) // 'new' または 複製元のID
   const all = db.retailDocs.filter((d) => d.month === month)
   // 絞り込み：請求先・番号の文字、請求先、送付状況
@@ -416,12 +417,12 @@ export function RetailDocsPage({ store }: { store: Store }) {
             <thead><tr><th>番号</th><th>請求先</th><th>請求日</th><th className="right">請求金額（税込）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>
             <tbody>
               {list.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className="clickable" onClick={() => { setEditNow(false); setOpenDoc(d.id) }} title="クリックで請求書を開きます">
                   <td>{d.number}</td>
                   <td>{withRecipient(db, d).toName || <span className="muted">（請求先なし）</span>}</td>
                   <td>{d.issueDate.replace(/-/g, '/')}</td>
                   <td className="right">{yen(totalOf(d))}</td>
-                  <td>
+                  <td onClick={(e) => e.stopPropagation()}>
                     <select className={`send-${d.sendStatus ?? '未送付'}`} value={d.sendStatus ?? '未送付'} onChange={(e) => {
                       const v = e.target.value as SendStatus
                       setDocs((docs) => docs.map((x) => (x.id === d.id ? { ...x, sendStatus: v, sentAt: v === '送付済み' ? today() : x.sentAt } : x)))
@@ -431,9 +432,8 @@ export function RetailDocsPage({ store }: { store: Store }) {
                     {d.sendStatus === '送付済み' && d.sentAt && <div className="small muted">{fmtMD(d.sentAt)} 送付</div>}
                   </td>
                   <td className="small muted">{stampText(d) || '—'}</td>
-                  <td className="nowrap">
-                    <button className="small" onClick={() => setOpenDoc(d.id)}>編集</button>{' '}
-                    <button className="ghost small" onClick={() => setCreating(d.id)}>複製</button>{' '}
+                  <td className="nowrap" onClick={(e) => e.stopPropagation()}>
+                    <button className="small" onClick={() => { setEditNow(false); setOpenDoc(d.id) }}>開く</button>{' '}
                     <button className="ghost small" onClick={() => confirm(`${d.number} を削除しますか？`) && setDocs((docs) => docs.filter((x) => x.id !== d.id))}>削除</button>
                   </td>
                 </tr>
@@ -449,11 +449,13 @@ export function RetailDocsPage({ store }: { store: Store }) {
           month={month}
           src={creating === 'new' ? undefined : db.retailDocs.find((d) => d.id === creating)}
           onClose={() => setCreating(null)}
-          onCreated={(id, m) => { setCreating(null); setMonth(m); setOpenDoc(id) }}
+          onCreated={(id, m) => { setCreating(null); setMonth(m); setOpenDoc(id); setEditNow(true) }}
         />
       )}
       {doc && (
         <DocEditor
+          key={`${doc.id}-${editNow}`}
+          startEditing={editNow}
           doc={withRecipient(db, doc)}
           settings={db.settings}
           retail={{ products: db.products, clientId: doc.partyKey.slice('retail:'.length) }}

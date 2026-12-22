@@ -124,6 +124,10 @@ const UI: Record<string, ReactNode> = {
   right: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" /></>,
+  download: <><path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></>,
+  printer: <><path d="M7 9V4.5h10V9" /><rect x="4.5" y="9" width="15" height="7.5" rx="1.5" /><path d="M7.5 14h9v5.5h-9z" /></>,
+  edit: <><path d="M15.5 5.5l3 3L9 18H6v-3z" /><path d="M13.5 7.5l3 3" /></>,
 }
 export const Ic = ({ name, size = 15, title }: { name: string; size?: number; title?: string }) => (
   <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : true} role={title ? 'img' : undefined}>
