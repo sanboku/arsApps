@@ -49,7 +49,7 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await cancel()
   await p.locator('button', { hasText: 'メモ一覧' }).click()
   await shot(p, 'memo-list.png')
-  await p.locator('.modal-head button').click()
+  await p.locator('.modal-head button[aria-label="閉じる"]').click()
   await rowCell('鈴木', 1).click({ position: { x: 5, y: 5 } })
   await p.locator('.reg-tabs button', { hasText: '通常休暇' }).click()
   await shot(p, 'leave.png')
