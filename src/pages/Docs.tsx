@@ -165,13 +165,13 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
       </FilterBar>
       {(!fKind || fKind === 'invoice') && (
         <div className="card">
-          <h3>請求書（請求先ごと）</h3>
+          <h3>請求書</h3>
           {section('invoice', inv)}
         </div>
       )}
       {(!fKind || fKind === 'payment') && (
         <div className="card">
-          <h3>支払明細書（支払先ごと）</h3>
+          <h3>支払明細書</h3>
           {section('payment', pay)}
           <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
         </div>

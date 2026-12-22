@@ -410,7 +410,7 @@ export function RetailDocsPage({ store }: { store: Store }) {
         </select>
       </FilterBar>
       <div className="card">
-        <h3>雑貨の請求書</h3>
+        <h3>雑貨関連請求書</h3>
         {list.length === 0 ? (
           <p className="muted">{all.length ? '条件に合う請求書はありません。' : 'この月の請求書はまだありません。「＋ 新規作成」で作ります。'}</p>
         ) : (
