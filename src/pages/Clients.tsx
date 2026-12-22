@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { stampText, uid } from '../store'
 import type { Client } from '../types'
-import { FilterBar, RowEditButtons, matchText, useRowEdit } from '../components'
+import { FilterBar, Info, RowEditButtons, matchText, useRowEdit } from '../components'
 
 const PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b']
 
@@ -17,10 +17,8 @@ export default function Clients({ store }: { store: Store }) {
 
   return (
     <div className="page">
-      <p className="muted small">
-        各行の「編集」で書き換え、「保存」で確定します。ここで設定した色が予定表の案件カードに自動で反映されます。画面には「略称」を表示し、請求書には「正式名称・敬称・住所」を印字します。
-      </p>
       <FilterBar active={!!q} shown={list.length} total={db.clients.length} unit="社" onClear={() => setQ('')}>
+        <Info label="この画面の説明"><p>各行の「編集」で書き換え、「保存」で確定します。</p><p>ここで設定した色が予定表の案件カードに自動で反映されます。画面には「略称」を表示し、請求書には「正式名称・敬称・住所」を印字します。</p></Info>
         <input className="q" placeholder="略称・正式名称・住所で探す" value={q} onChange={(e) => setQ(e.target.value)} />
       </FilterBar>
       <div className="card scroll-x">

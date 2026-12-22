@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { orderedRowKeys, stampText, uid } from '../store'
 import type { Company, Driver, DriverKind } from '../types'
-import { FilterBar, Modal, RowEditButtons, matchText, useRowEdit } from '../components'
+import { FilterBar, Info, Modal, RowEditButtons, matchText, useRowEdit } from '../components'
 import { Ic } from '../icons'
 
 const KIND_LABEL: Record<DriverKind, string> = { individual: '個人委託', company: '所属会社', employee: '自社正社員' }
@@ -144,8 +144,7 @@ function CompanyEditor({ store }: { store: Store }) {
   const setCompany = (id: string, patch: Partial<Company>) => update((db) => ({ ...db, companies: db.companies.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <section className="card">
-      <h3>委託業者（所属会社）</h3>
-      <p className="muted small">ドライバーが所属する委託業者を登録します。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p>
+      <div className="with-info"><h3>委託業者（所属会社）</h3><Info label="この画面の説明"><p>ドライバーが所属する委託業者を登録します。各行の「編集」で書き換え、「保存」で確定します。</p><p>画面には「略称」を表示し、支払明細書には「正式名称・敬称・住所」を印字します。ドライバーの所属は「ドライバー情報」の各ドライバーの編集画面で選びます。</p></Info></div>
       <FilterBar active={!!q} shown={list.length} total={db.companies.length} unit="社" onClear={() => setQ('')}>
         <input className="q" placeholder="会社名・住所・所属ドライバーで探す" value={q} onChange={(e) => setQ(e.target.value)} />
       </FilterBar>
@@ -260,8 +259,7 @@ function RowOrderEditor({ store }: { store: Store }) {
   const cls = (id: string, base: string) => `${base} ${drag === id ? 'dragging' : ''} ${over?.id === id ? (over.after ? 'drop-after' : 'drop-before') : ''}`
   return (
     <section className="card">
-      <h3>予定表の表示順</h3>
-      <p className="muted small">左の「⠿」をつかんで上下にドラッグすると、予定表の行の順番を入れ替えられます（▲▼でも動かせます）。委託会社の中のドライバーも、会社の中でドラッグして並べ替えられます。予定表の画面でドライバー名をドラッグしても入れ替えられます。</p>
+      <div className="with-info"><h3>予定表の表示順</h3><Info label="表示順の説明"><p>左の「⠿」をつかんで上下にドラッグすると、予定表の行の順番を入れ替えられます（▲▼でも動かせます）。</p><p>委託会社の中のドライバーも、会社の中でドラッグして並べ替えられます。予定表の画面でドライバー名をドラッグしても入れ替えられます。</p></Info></div>
       <ol className="order-list">
         {keys.map((k, i) => {
           const rowId = `row:${k}`

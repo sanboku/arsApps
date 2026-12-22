@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Store } from '../store'
 import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
-import { FilterBar, Modal, NumInput, RowEditButtons, SlideSeg, matchText, useRowEdit } from '../components'
+import { FilterBar, Info, Modal, NumInput, RowEditButtons, SlideSeg, matchText, useRowEdit } from '../components'
 import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
@@ -50,10 +50,6 @@ export function RetailRatesPage({ store }: { store: Store }) {
   const priced = db.products.filter((p) => p.priceByClient[cid] !== undefined).length
   return (
     <div className="page wide">
-      <p className="muted small">
-        請求先ごとに、商品の価格（税込）と備考を管理します。各行の「編集」で書き換え、「保存」で確定します。商品を追加すると、ほかの請求先にも価格が空欄のまま並びます（その請求先で扱うようになったら価格を入れてください）。
-        商品名・単位・税率・バリエーションはすべての請求先で共通です。雑貨の請求書で品名を入れると、その請求先の価格が自動で入ります。
-      </p>
       <SlideSeg
         className="retail-tabs"
         label="請求先"
@@ -66,6 +62,12 @@ export function RetailRatesPage({ store }: { store: Store }) {
         }}
       />
       <div className="toolbar">
+        <Info label="この画面の説明">
+          <p>請求先ごとに、商品の価格（税込）と備考を管理します。各行の「編集」で書き換え、「保存」で確定します。</p>
+          <p>商品を追加すると、ほかの請求先にも価格が空欄のまま並びます（その請求先で扱うようになったら価格を入れてください）。商品名・単位・税率・バリエーションはすべての請求先で共通です。雑貨の請求書で品名を入れると、その請求先の価格が自動で入ります。</p>
+          <p>バリエーション（色など）は「、」で区切って入れます。価格は商品で共通で、請求書の品名で「マグカップ（黒）」のように選べます。</p>
+          <p>最終出荷日は、この請求先の雑貨の請求書で、その商品（どのバリエーションでも、数量あり）が最後に載った請求書を作った日です。価格を変えても、作成済みの請求書の金額は変わりません。</p>
+        </Info>
         <span className="small muted">{client.name}：価格あり {priced}品目 / 全{db.products.length}品目</span>
         <span className="spacer" />
         <button className="secondary" onClick={() => setPrinting(true)}>{client.name} の価格表を印刷</button>
@@ -171,10 +173,6 @@ export function RetailRatesPage({ store }: { store: Store }) {
             setDraft({ name: '', unit: '個', price: '', reduced: false, hasVariants: false, variants: '' })
           }}>追加</button>
         </div>
-        <p className="small muted">
-          ※ バリエーション（色など）は「、」で区切って入れます。価格は商品で共通で、請求書の品名で「マグカップ（黒）」のように選べます。
-          最終出荷日は、この請求先の雑貨の請求書で、その商品（どのバリエーションでも、数量あり）が最後に載った請求書を作った日です。価格を変えても、作成済みの請求書の金額は変わりません。
-        </p>
       </div>
       {printing && <PriceList store={store} clientId={cid} onClose={() => setPrinting(false)} />}
     </div>
@@ -214,9 +212,9 @@ function PriceList({ store, clientId, onClose }: { store: Store; clientId: strin
         <label className="inline small">作成日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="inline small"><input type="checkbox" checked={withTaxEx} onChange={(e) => setWithTaxEx(e.target.checked)} />税抜価格も載せる</label>
         <label className="inline small"><input type="checkbox" checked={withNote} onChange={(e) => setWithNote(e.target.checked)} />備考も載せる</label>
+        <Info label="価格表の説明" align="right"><p>価格が入っている商品だけが載ります。</p><p>PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p></Info>
         <button onClick={print}>印刷・PDF保存</button>
       </div>
-      <p className="doc-hint">価格が入っている商品だけが載ります。PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p>
       <div className="doc-sheet">
         <div className="doc-head">
           <div className="doc-to">
@@ -283,8 +281,8 @@ export function RetailClientsPage({ store }: { store: Store }) {
   const setClient = (id: string, patch: Partial<RetailClient>) => update((db) => ({ ...db, retailClients: db.retailClients.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
   return (
     <div className="page">
-      <p className="muted small">雑貨の請求先です（運送の請求先とは別に管理します）。各行の「編集」で書き換え、「保存」で確定します。画面には「略称」を表示し、請求書には「正式名称・敬称・郵便番号・住所」を印字します。</p>
       <FilterBar active={!!q} shown={clients.length} total={db.retailClients.length} unit="社" onClear={() => setQ('')}>
+        <Info label="この画面の説明"><p>雑貨の請求先です（運送の請求先とは別に管理します）。各行の「編集」で書き換え、「保存」で確定します。</p><p>画面には「略称」を表示し、請求書には「正式名称・敬称・郵便番号・住所」を印字します。</p></Info>
         <input className="q" placeholder="略称・正式名称・住所で探す" value={q} onChange={(e) => setQ(e.target.value)} />
       </FilterBar>
       <div className="card scroll-x">
@@ -497,9 +495,8 @@ function RetailDocForm({ store, month, src, onClose, onCreated }: { store: Store
     onCreated(doc.id, m)
   }
   return (
-    <Modal title={src ? `請求書の複製（${src.number}）` : '雑貨の請求書の新規作成'} onClose={onClose}>
+    <Modal title={src ? `請求書の複製（${src.number}）` : '雑貨の請求書の新規作成'} onClose={onClose} info={src ? <p>明細・備考をコピーして新しい請求書を作ります。請求先を変えた場合、登録済みの商品の単価はその請求先の価格に入れ直します（価格が未設定の商品は元の単価のまま）。</p> : <p>請求先と月を選ぶと、白紙の請求書が開きます。</p>}>
       <div className="form">
-        {src && <p className="small muted">明細・備考をコピーして新しい請求書を作ります。請求先を変えた場合、登録済みの商品の単価はその請求先の価格に入れ直します（価格が未設定の商品は元の単価のまま）。</p>}
         <label className="field"><span>請求先（「請求先管理」に登録済みのものから選びます）</span>
           <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
             <option value="">選んでください</option>

@@ -3,6 +3,7 @@ import type { Store } from '../store'
 import { today, yen } from '../store'
 import { monthSummary } from '../billing'
 import { Ic } from '../icons'
+import { Info } from '../components'
 
 /**
  * グラフ：請求先ごとの売上（請求額・税抜）を、7月始まりの1年（年度）で月ごとの積み上げの山（なめらかな面グラフ）にする。
@@ -255,7 +256,7 @@ export default function Charts({ store }: { store: Store }) {
 
       {used.length > 0 && (
         <div className="card scroll-x">
-          <h3>表で見る（{fy}年度）</h3>
+          <div className="with-info"><h3>表で見る（{fy}年度）</h3><Info label="表の説明"><p>金額は「万」＝1万円単位（例：25.6万＝256,000円）。年度合計は円で表示しています。</p><p>グラフで外している請求先は薄く表示しています。色は請求先の登録順で決まり、9社目以降は「その他」にまとめます。</p></Info></div>
           <table className="sales-table chart-table">
             <thead>
               <tr>
@@ -284,7 +285,6 @@ export default function Charts({ store }: { store: Store }) {
               </tr>
             </tfoot>
           </table>
-          <p className="small muted">金額は「万」＝1万円単位（例：25.6万＝256,000円）。年度合計は円で表示しています。グラフで外している請求先は薄く表示しています。色は請求先の登録順で決まり、9社目以降は「その他」にまとめます。</p>
         </div>
       )}
     </div>

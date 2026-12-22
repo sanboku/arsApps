@@ -3,7 +3,7 @@ import type { Store } from '../store'
 import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, payeeList, type SumRow } from '../billing'
-import { FilterBar, Modal, matchText } from '../components'
+import { FilterBar, Info, Modal, matchText } from '../components'
 import { Ic } from '../icons'
 import DocEditor, { SEND_STATUSES, buildDoc, duplicateDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
@@ -139,13 +139,13 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
   )
   return (
     <>
-      {!closed && (
-        <div className="notice">
-          この月はまだ締めていません。帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に受注案件一覧が変わっています」と表示されるので、帳票の「受注案件一覧から作り直す」で更新してください）。
-          <a className="small" href="#ledger">月の締めは「受注案件一覧」で行います</a>
-        </div>
-      )}
       <FilterBar active={fActive} shown={shownCount} total={total} onClear={() => { setQ(''); setFKind(''); setFMade(''); setFSend('') }}>
+        <Info label="この画面の説明" badge={closed ? 0 : 1}>
+          {!closed && <p className="warn-text">この月はまだ締めていません。</p>}
+          {!closed && <p>帳票は今すぐ作れますが、このあと案件や金額を変えると帳票と合わなくなります（その場合は「作成後に受注案件一覧が変わっています」と表示されるので、帳票の「受注案件一覧から作り直す」で更新してください）。月の締めは<a href="#ledger">「受注案件一覧」</a>で行います。</p>}
+          <p>「作成して編集」で受注案件一覧の内容から帳票を作ります。右上の「＋ 新規作成」で白紙の帳票も作れます。</p>
+          <p>自社正社員・担当者未定の案件は支払明細書の対象外です。</p>
+        </Info>
         <input className="q" placeholder="宛先・番号で探す" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={fKind} onChange={(e) => setFKind(e.target.value as typeof fKind)}>
           <option value="">種類：すべて</option>
@@ -173,7 +173,6 @@ function DocLists({ store, month, closed, onOpen, onCopy, byClient, byPayee }: {
         <div className="card">
           <h3>支払明細書</h3>
           {section('payment', pay)}
-          <p className="small muted">自社正社員・担当者未定の案件は支払明細の対象外です。</p>
         </div>
       )}
       <ManualDocs store={store} list={manualShown} onOpen={onOpen} onCopy={onCopy} />
@@ -236,9 +235,8 @@ function CopyDocForm({ store, src, onClose, onCreated }: { store: Store; src: Bi
     onCreated(doc.id, m)
   }
   return (
-    <Modal title={`帳票の複製（${src.number}）`} onClose={onClose}>
+    <Modal title={`帳票の複製（${src.number}）`} onClose={onClose} info={<p>明細・備考などの中身をそのままコピーして、新しい{src.kind === 'invoice' ? '請求書' : '支払明細書'}を作ります。複製した帳票は「新規作成した帳票」に並び、受注案件一覧とは連動しません。</p>}>
       <div className="form">
-        <p className="small muted">明細・備考などの中身をそのままコピーして、新しい{src.kind === 'invoice' ? '請求書' : '支払明細書'}を作ります。複製した帳票は「新規作成した帳票」に並び、受注案件一覧とは連動しません。</p>
         <label className="field"><span>複製先の月（番号・請求日・入金期日はこの月に合わせます）</span>
           <input type="month" value={m} onChange={(e) => e.target.value && setM(e.target.value)} />
         </label>
@@ -278,9 +276,8 @@ function NewDocForm({ store, month, onClose, onCreated }: { store: Store; month:
     onCreated(doc.id)
   }
   return (
-    <Modal title="帳票の新規作成" onClose={onClose}>
+    <Modal title="帳票の新規作成" onClose={onClose} info={<p>受注案件一覧とは別に、白紙の帳票を作ります（例：スポットの追加請求、案件以外の請求など）。明細は作成後の画面で入力します。</p>}>
       <div className="form">
-        <p className="small muted">受注案件一覧とは別に、白紙の帳票を作ります（例：スポットの追加請求、案件以外の請求など）。明細は作成後の画面で入力します。</p>
         <label className="field"><span>種類</span>
           <select value={kind} onChange={(e) => { setKind(e.target.value as BillingDoc['kind']); setKey('') }}>
             <option value="invoice">請求書</option>

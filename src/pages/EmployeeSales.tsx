@@ -1,5 +1,6 @@
 import type { Store } from '../store'
 import { useMonth, yen } from '../store'
+import { Info } from '../components'
 import { employeeSales } from '../billing'
 
 /** 前後の月（YYYY-MM） */
@@ -34,7 +35,7 @@ export default function EmployeeSalesPage({ store }: { store: Store }) {
       </div>
 
       <div className="card scroll-x">
-        <h3>{monthLabel(month)}の社員別売上</h3>
+        <div className="with-info"><h3>{monthLabel(month)}の社員別売上</h3><Info label="この画面の説明"><p>月末集計案件の売上は、受注案件一覧で入力した請求額（先方のデータ）を、その社員の稼働日数の割合で分けた金額です。</p><p>請求が定額の複数台案件は、請求額が1台目の担当者に計上されます。</p></Info></div>
         {rows.length === 0 ? (
           <p className="muted">自社正社員が登録されていません。「ドライバー」で区分を「自社正社員」にすると、ここに表示されます。</p>
         ) : (
@@ -79,10 +80,6 @@ export default function EmployeeSalesPage({ store }: { store: Store }) {
             </tfoot>
           </table>
         )}
-        <p className="small muted">
-          月末集計案件の売上は、受注案件一覧で入力した請求額（先方のデータ）を、その社員の稼働日数の割合で分けた金額です。
-          請求が定額の複数台案件は、請求額が1台目の担当者に計上されます。
-        </p>
       </div>
 
       {rows.length > 0 && (

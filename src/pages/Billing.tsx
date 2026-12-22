@@ -4,7 +4,7 @@ import type { MonthlyRow, Payee, Store } from '../store'
 import { JOB_STATUS, monthDays, today, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { Ic } from '../icons'
-import { FilterBar, JobForm, Modal, NumInput, StopList, matchText } from '../components'
+import { FilterBar, Info, JobForm, Modal, NumInput, StopList, matchText } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
 /** 受注案件一覧（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
@@ -160,6 +160,16 @@ export default function Ledger({ store }: { store: Store }) {
             {filtered && <button className="ghost small" onClick={clearFilters}>絞り込みを解除</button>}
           </div>
           <div className="row wrap ledger-tools">
+            <Info label="この画面の説明" badge={[notDone, unassigned, noClient, noAmount].filter((n) => n > 0).length}>
+              {(notDone > 0 || unassigned > 0 || noClient > 0 || noAmount > 0) && (
+                <p className="warn-text">
+                  確認：{[notDone && `未完了 ${notDone}件`, unassigned && `担当者未定 ${unassigned}件`, noClient && `請求先未設定 ${noClient}件`, noAmount && `請求額0円 ${noAmount}件`].filter(Boolean).join('・')}（担当者未定・請求先未設定・請求額0円は黄色の行）
+                </p>
+              )}
+              <p>予定表の案件カードと連動しています。カードを追加するとこの表に行が増え、ここで距離・立替金・金額を直すとカードにも反映されます。内容をクリックするとカードの編集画面が開きます。</p>
+              <p>立替金（高速代・駐車代など）は税込の実費で、請求書・支払明細書に消費税なしで同額を載せます。</p>
+              {closed && <p>この月は締め済みのため変更できません。</p>}
+            </Info>
             <span className="small muted">{filtered ? `絞り込み中：${jobs.length}件 / ${monthJobs.length}件` : `${monthJobs.length}件`}</span>
             <span className="spacer" />
             {!closed && jobs.some((j) => jobStatus(j) === 'open') && (
@@ -170,16 +180,6 @@ export default function Ledger({ store }: { store: Store }) {
             )}
             <button className="secondary" onClick={exportLedger}>Excel出力</button>
           </div>
-          {(notDone > 0 || unassigned > 0 || noClient > 0 || noAmount > 0) && (
-            <p className="small warn-text">
-              確認：{[notDone && `未完了 ${notDone}件`, unassigned && `担当者未定 ${unassigned}件`, noClient && `請求先未設定 ${noClient}件`, noAmount && `請求額0円 ${noAmount}件`].filter(Boolean).join('・')}（担当者未定・請求先未設定・請求額0円は黄色の行）
-            </p>
-          )}
-          <p className="small muted">
-            予定表の案件カードと連動しています。カードを追加するとこの表に行が増え、ここで距離・立替金・金額を直すとカードにも反映されます。内容をクリックするとカードの編集画面が開きます。
-            立替金（高速代・駐車代など）は税込の実費で、請求書・支払明細書に消費税なしで同額を載せます。
-            {closed && ' この月は締め済みのため変更できません。'}
-          </p>
           {mrows.length > 0 && (
             <MonthlySection db={db} rows={mrows.filter((r) => !clientFilter || (r.c.clientId ?? 'none') === clientFilter)} onEdit={(caseId, driverId) => setEntryFor({ caseId, driverId })} />
           )}
@@ -296,10 +296,8 @@ function RatesTab({ store, payees }: { store: Store; payees: Payee[] }) {
   return (
     <div className="card">
       <div className="row">
-        <p className="small muted spacer">
-          よく出る案件を、内容（積み地・降ろし地・請求先・時間）と金額（請求額・支払先ごとの支払額）をセットで登録しておく場所です。
-          案件登録の「定番案件から選ぶ」で選ぶと、まとめて入ります。支払額は担当者の支払先に応じた額になります。
-        </p>
+        <Info label="この画面の説明"><p>よく出る案件を、内容（積み地・降ろし地・請求先・時間）と金額（請求額・支払先ごとの支払額）をセットで登録しておく場所です。</p><p>案件登録の「定番案件から選ぶ」で選ぶと、まとめて入ります。支払額は担当者の支払先に応じた額になります。</p></Info>
+        <span className="spacer" />
         <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, from: '', to: '', billAmount: 0, payDefault: 0, payByPayee: {}, note: '', pickups: [''], dropoffs: [''], pickupTime: '', dropoffTime: '' })}>＋ 定番案件を追加</button>
       </div>
       <FilterBar active={fActive} shown={rates.length} total={db.rates.length} onClear={() => { setQ(''); setFClient(''); setFMode(''); setFPeriod('') }}>
@@ -356,7 +354,7 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
   const exists = db.rates.some((x) => x.id === r.id)
   const options = payees.filter((p) => p.kind !== 'self' && !(p.key in r.payByPayee))
   return (
-    <Modal title={exists ? '定番案件の編集' : '定番案件の追加'} onClose={onClose} wide stamp={db.rates.find((x) => x.id === r.id)}>
+    <Modal title={exists ? '定番案件の編集' : '定番案件の追加'} onClose={onClose} wide stamp={db.rates.find((x) => x.id === r.id)} info={<p>定番案件を変更しても、すでに登録済みの案件は変わりません（案件側で選び直すと反映されます）。</p>}>
       <div className="form">
         <div className="grid2">
           <label className="field"><span>名称 *（案件登録の一覧に出る名前）</span><input value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="例：A物流 羽田便、年末増便（A物流）" /></label>
@@ -417,7 +415,6 @@ function RateForm({ store, initial, payees, onClose }: { store: Store; initial: 
           )}
         </div>
         <label className="field"><span>メモ</span><input value={r.note} onChange={(e) => set('note', e.target.value)} /></label>
-        <p className="small muted">定番案件を変更しても、すでに登録済みの案件は変わりません（案件側で選び直すと反映されます）。</p>
         <div className="actions">
           {exists && (
             <button className="danger-btn" onClick={() => {
@@ -456,7 +453,8 @@ function SettingsTab({ store }: { store: Store }) {
   return (
     <div className="card form settings-form">
       <div className="row">
-        <p className="small muted spacer">請求書・支払明細書・価格表の発行元として印字されます。{s.updatedBy && <>（最終更新：{stampText(s)}）</>}</p>
+        <Info label="この画面の説明"><p>請求書・支払明細書・価格表の発行元として印字されます。ふだんは表示だけで、右の「編集」で直して「保存」で確定します。</p></Info>
+        <span className="small muted spacer">{s.updatedBy && <>最終更新：{stampText(s)}</>}</span>
         {!d && <button className="ghost" onClick={() => setD({ ...s, reducedTaxRate: s.reducedTaxRate ?? 8 })}>編集</button>}
       </div>
       {!d ? (
@@ -498,7 +496,7 @@ function MonthlySection({ db, rows, onEdit }: { db: Store['db']; rows: MonthlyRo
     e ? c.items.filter((it) => e.qty[it.id]).map((it) => `${it.name} ${e.qty[it.id].toLocaleString()}${it.unit}`).join('・') + (e.adjust ? `・調整 ${yen(e.adjust)}` : '') || '—' : '—'
   return (
     <div className="monthly-section">
-      <h4 className="ledger-h"><Ic name="calendar" size={16} /> 月末集計案件 <span className="small muted">（毎日のカードはまとめて1か月分で精算。月末に配送表の数量と先方のデータを入力します）</span></h4>
+      <div className="with-info ledger-h"><h4><Ic name="calendar" size={16} /> 月末集計案件</h4><Info label="月末集計案件の説明"><p>毎日のカードはまとめて1か月分で精算します。月末に、配送表の数量（支払）と先方のデータ（請求）を入力します。</p></Info></div>
       <div className="scroll-x">
         <table className="ledger monthly">
           <thead>
@@ -571,11 +569,10 @@ function MonthlyEntryForm({ store, month, caseId, driverId, locked, onClose }: {
     onClose()
   }
   return (
-    <Modal title={`${c.name}：${isBill ? '請求（先方のデータ）' : `支払（${dr?.displayName}さんの配送表）`}`} onClose={onClose} stamp={existing}>
+    <Modal title={`${c.name}：${isBill ? '請求（先方のデータ）' : `支払（${dr?.displayName}さんの配送表）`}`} onClose={onClose} stamp={existing} info={<p>{isBill ? '先方から届いたデータの数量を入力します（こちらの配送表の合計と一致しなくても大丈夫です）。' : '提出された配送表の1か月分の合計数量を入力します。'}</p>}>
       <div className="form">
         <p className="small muted">
           {month.replace('-', '年')}月・稼働 {days}日（予定表のカードの数）。
-          {isBill ? '先方から届いたデータの数量を入力します（こちらの配送表の合計と一致しなくても大丈夫です）。' : '提出された配送表の1か月分の合計数量を入力します。'}
         </p>
         <table>
           <thead><tr><th>品目</th><th className="right">{isBill ? '請求単価' : '支払単価'}</th><th className="right">数量</th><th className="right">金額</th></tr></thead>
@@ -620,9 +617,8 @@ function MonthlyTab({ store, payees }: { store: Store; payees: Payee[] }) {
   return (
     <div className="card">
       <div className="row">
-        <p className="small muted spacer">
-          毎日ある固定案件のうち、月末に配送表の数量でまとめて精算するものを登録します。予定表のカードで「単価・精算方法」にこの案件を選ぶと（「この日以降すべて」で一度に設定できます）、カードは受注案件一覧の1行ずつには出ず、受注案件一覧の上部にまとめて表示されます。
-        </p>
+        <Info label="この画面の説明"><p>毎日ある固定案件のうち、月末に配送表の数量でまとめて精算するものを登録します。予定表のカードで「単価・精算方法」にこの案件を選ぶと（「この日以降すべて」で一度に設定できます）、カードは受注案件一覧の1行ずつには出ず、受注案件一覧の上部にまとめて表示されます。</p></Info>
+        <span className="spacer" />
         <button onClick={() => setEdit({ id: uid(), name: '', clientId: null, note: '', items: [{ id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 月末集計案件を追加</button>
       </div>
       <FilterBar active={fActive} shown={cases.length} total={db.monthlyCases.length} onClear={() => { setQ(''); setFClient('') }}>
@@ -661,7 +657,7 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
   const setItem = (id: string, patch: Partial<MonthlyItem>) => setC({ ...c, items: c.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) })
   const payeeLabel = (p: Payee) => (p.kind === 'driver' ? `${p.short}（個人）` : p.short)
   return (
-    <Modal title={exists ? '月末集計案件の編集' : '月末集計案件の追加'} onClose={onClose} wide stamp={db.monthlyCases.find((x) => x.id === c.id)}>
+    <Modal title={exists ? '月末集計案件の編集' : '月末集計案件の追加'} onClose={onClose} wide stamp={db.monthlyCases.find((x) => x.id === c.id)} info={<p>単価を変えると、この案件の金額は新しい単価で計算し直されます（作成済みの帳票の金額はそのままです。必要なら帳票の「受注案件一覧から作り直す」で更新します）。</p>}>
       <div className="form">
         <div className="grid3">
           <label className="field"><span>案件名 *</span><input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} placeholder="例：たのめーる配送便" /></label>
@@ -708,7 +704,6 @@ function MonthlyCaseForm({ store, initial, payees, onClose }: { store: Store; in
           </table>
           <button type="button" className="link" onClick={() => setC({ ...c, items: [...c.items, { id: uid(), name: '', unit: '個', billUnit: 0, payUnit: 0, payByPayee: {} }] })}>＋ 品目を追加</button>
         </div>
-        <p className="small muted">単価を変えると、この案件の金額は新しい単価で計算し直されます（作成済みの帳票の金額はそのままです。必要なら帳票の「受注案件一覧から作り直す」で更新します）。</p>
         <div className="actions">
           {exists && (
             <button className="danger-btn" onClick={() => {

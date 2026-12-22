@@ -1,15 +1,18 @@
-import { useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Ic } from './icons'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType, Stamped } from './types'
 import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
 
 /** stamp を渡すと、タイトルの下に「最終更新：〇〇（日時）」を表示する */
-export function Modal({ title, onClose, children, wide, stamp }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; stamp?: Stamped }) {
+export function Modal({ title, onClose, children, wide, stamp, info }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; stamp?: Stamped; info?: ReactNode }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''}`}>
         <div className="modal-head">
           <h3>{title}</h3>
+          {info && <Info label="この画面の説明">{info}</Info>}
+          <span className="spacer" />
           <button className="ghost" onClick={onClose} aria-label="閉じる"><Ic name="close" size={16} /></button>
         </div>
         {stamp?.updatedBy && <p className="modal-stamp">最終更新：{stampText(stamp)}</p>}
@@ -69,6 +72,59 @@ export function normalizeNum(raw: string): string | null {
  * 入力中は打ったまま表示し、入力欄から離れると 3桁区切りで表示する。
  * onChange には、ふつうの input と同じ形 { target: { value } } で数字の文字列（空欄は ''）を渡す。
  */
+/**
+ * 説明の「ⓘ」ボタン。押したときだけ説明を吹き出しで出す（もう一度押す・外を押す・Esc で閉じる）。
+ * badge に数を渡すと、確認したほうがよいことがあるときに小さな数字を付ける。
+ */
+export function Info({ children, label = '説明', badge, align = 'left' }: { children: ReactNode; label?: string; badge?: number; align?: 'left' | 'right' }) {
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return
+    const place = () => {
+      const r = btn.current!.getBoundingClientRect()
+      const w = Math.min(420, window.innerWidth - 24)
+      let left = align === 'right' ? r.right - w : r.left - 8
+      left = Math.max(12, Math.min(left, window.innerWidth - w - 12))
+      setPos({ top: r.bottom + 8, left })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [open, align])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  return (
+    <>
+      <button ref={btn} type="button" className={`info-btn ${open ? 'on' : ''}`} aria-label={`${label}を${open ? '閉じる' : '表示'}`} aria-expanded={open} title={label} onClick={() => setOpen(!open)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 11v5.5M12 7.6v.01" strokeWidth={2.4} />
+        </svg>
+        {!!badge && <span className="info-badge">{badge}</span>}
+      </button>
+      {open && pos && createPortal(
+        <div ref={pop} className="info-pop" role="dialog" aria-label={label} style={{ top: pos.top, left: pos.left }}>
+          {children}
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
 /**
  * 一覧の絞り込みの帯（管理系の画面で共通）。中に検索欄や選択欄を並べ、絞り込み中は件数と「絞り込みを解除」を出す。
  */

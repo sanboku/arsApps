@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Store } from '../store'
 import { stampText, uid } from '../store'
 import type { User } from '../types'
-import { FilterBar, RowEditButtons, matchText, useRowEdit } from '../components'
+import { FilterBar, Info, RowEditButtons, matchText, useRowEdit } from '../components'
 
 /** ログインするアカウント（事務所スタッフ）。名前は「最終更新者」として各画面に表示される */
 export default function Users({ store }: { store: Store }) {
@@ -16,11 +16,8 @@ export default function Users({ store }: { store: Store }) {
 
   return (
     <div className="page">
-      <p className="muted small">
-        ログインするアカウントです。各行の「編集」で書き換え、「保存」で確定します（パスワードは編集中だけ表示されます）。一人ひとつ作ると、案件などを変更したときに、その人の名前が「最終更新者」として残ります。
-        名前を変えた場合は、次にログインしたときから新しい名前で記録されます。
-      </p>
       <FilterBar active={!!q} shown={list.length} total={db.users.length} unit="人" onClear={() => setQ('')}>
+        <Info label="この画面の説明"><p>ログインするアカウントです。各行の「編集」で書き換え、「保存」で確定します（パスワードは編集中だけ表示されます）。</p><p>一人ひとつ作ると、案件などを変更したときに、その人の名前が「最終更新者」として残ります。名前を変えた場合は、次にログインしたときから新しい名前で記録されます。</p><p>※ サンプル版のため、パスワードはこのパソコンのブラウザにそのまま保存されます。本番版では安全な方法に置き換えます。</p></Info>
         <input className="q" placeholder="名前・ログインIDで探す" value={q} onChange={(e) => setQ(e.target.value)} />
       </FilterBar>
       <div className="card scroll-x">
@@ -75,7 +72,6 @@ export default function Users({ store }: { store: Store }) {
             setDraft({ name: '', loginId: '', password: '' })
           }}>追加</button>
         </div>
-        <p className="small muted">※ サンプル版のため、パスワードはこのパソコンのブラウザにそのまま保存されます。本番版では安全な方法に置き換えます。</p>
       </div>
     </div>
   )

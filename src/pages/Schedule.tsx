@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Store } from '../store'
 import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
-import { JobForm, MemoForm, Modal, SlideSeg } from '../components'
+import { Info, JobForm, MemoForm, Modal, SlideSeg } from '../components'
 import { Ic } from '../icons'
 import { useCrumb } from '../crumb'
 import { ICONS } from '../icons'
@@ -347,9 +347,17 @@ export default function Schedule({ store }: { store: Store }) {
           <button className={searchActive ? '' : 'secondary'} onClick={() => setSearchOpen(!searchOpen)}><Ic name="search" /> 検索{searchActive ? `（${results.length}件）` : ''}</button>
           <label className="inline small"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示ドライバーも表示</label>
           <a className="small" href="#drivers" title="委託会社の中のドライバーの順番は、ドライバー管理画面の「予定表の表示順」で変更します">↕ 表示順の詳細設定</a>
+          <Info label="この画面の説明">
+            <ul>
+              <li>カードをドラッグすると日付・担当を変えられます（Ctrl／Option を押しながらでコピー）。</li>
+              <li>ドライバー名（⠿）をドラッグすると、行の順番を入れ替えられます。</li>
+              <li>各ドライバーは上段＝AM・下段＝PM です（時間未設定は AM）。</li>
+              <li>空きマスか、ドライバー名の「＋」で案件・休暇（通常休暇／希望休）を登録します。</li>
+              <li>日付をクリックすると、その日の一覧が開きます。</li>
+            </ul>
+          </Info>
         </div>
       </div>
-      <p className="muted small">カードをドラッグで日付・担当を変更（Ctrl/Option を押しながらでコピー）。ドライバー名（⠿）をドラッグすると行の順番を入れ替えられます。各ドライバーは上段＝AM・下段＝PM（時間未設定はAM）。空きマスかドライバー名の「＋」で案件・休暇（通常休暇／希望休）を登録。日付をクリックでその日の一覧。</p>
 
       {searchOpen && (
         <div className="card search-panel">
@@ -626,7 +634,7 @@ function MemoList({ db, onClose, onOpen }: { db: DB; onClose: () => void; onOpen
       (!from || m.date >= from) && (!to || m.date <= to))
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
   return (
-    <Modal title={`メモ一覧（${list.length}件）`} onClose={onClose} wide>
+    <Modal title={`メモ一覧（${list.length}件）`} onClose={onClose} wide info={<p>行をクリックすると、その日の予定表に移動してメモを編集できます。</p>}>
       <div className="form">
         <div className="search-grid memo-search">
           <input placeholder="キーワード（内容・担当者）" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
@@ -660,7 +668,6 @@ function MemoList({ db, onClose, onOpen }: { db: DB; onClose: () => void; onOpen
             </table>
           )}
         </div>
-        <p className="small muted">行をクリックすると、その日の予定表に移動してメモを編集できます。</p>
       </div>
     </Modal>
   )
@@ -728,7 +735,7 @@ function LeaveForm({ db, kind, initialDriverId, defaultDate, header, onClose, on
   const registered = db.leaves.filter((l) => l.driverId === driverId && l.date >= addDays(today(), -31)).sort((a, b) => a.date.localeCompare(b.date))
   const label = LEAVE_LABEL[kind].long
   return (
-    <Modal title="案件・休暇登録" onClose={onClose}>
+    <Modal title="案件・休暇登録" onClose={onClose} info={<p>休暇が1日だけの場合は、開始日と終了日を同じ日にします。案件が割り振られている日は休暇を登録できません。</p>}>
       <div className="form">
         {header}
         <div className="grid3">
@@ -741,7 +748,6 @@ function LeaveForm({ db, kind, initialDriverId, defaultDate, header, onClose, on
           <label className="field"><span>開始日</span><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) }} /></label>
           <label className="field"><span>終了日</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
-        <p className="small muted">1日だけの場合は開始日と終了日を同じ日にします。案件が割り振られている日は登録できません。</p>
         <div className="actions">
           <span className="spacer" />
           <button className="ghost" onClick={onClose}>キャンセル</button>

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { NumInput } from '../components'
+import { Info, NumInput } from '../components'
 import { Ic } from '../icons'
 import * as XLSX from 'xlsx'
 import { addDays, findProduct, itemName, productPrice, entryPay, itemPayUnit, stampText, jobEnd, monthDays, monthlyRows, payeeOf, routeText, today, uid } from '../store'
@@ -350,9 +350,14 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
         {onRegenerate && <button className="ghost" onClick={() => { if (confirm('受注案件一覧の内容から作り直しますか？\nこの帳票で編集した内容は消えます。')) onRegenerate() }}>受注案件一覧から作り直す</button>}
         {onDuplicate && <button className="ghost" onClick={onDuplicate} title="この帳票の中身をコピーして、新しい帳票を作ります">複製</button>}
         <button className="secondary" onClick={exportExcel}>Excel出力</button>
+        <Info label="帳票の説明" align="right">
+          <p>白い用紙の部分は、クリックするとそのまま書き換えられます（自動で保存されます）。</p>
+          <p>宛名は帳票では変えられません。<a href={retail ? '#retailClients' : isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'} onClick={onClose}>「{retail ? '雑貨 › 請求先管理' : isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
+          <p>各行の右の「＋」でその下に行を追加、「×」で削除します。</p>
+          <p>PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p>
+        </Info>
         <button onClick={print}>印刷・PDF保存</button>
       </div>
-      <p className="doc-hint">白い用紙の部分は、クリックするとそのまま書き換えられます（自動で保存されます）。PDFにするには「印刷・PDF保存」を押し、印刷先で「PDFに保存」を選んでください。</p>
 
       <div className="doc-sheet">
         <div className="doc-head">
@@ -366,7 +371,6 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
                 <span className="doc-hon">{doc.honorific}</span>
               </div>
             </div>
-            <p className="doc-to-hint no-print">宛名は帳票では変えられません。<a href={retail ? '#retailClients' : isInvoice ? '#clients' : doc.partyKey.startsWith('company:') ? '#companies' : '#drivers'}>「{retail ? '雑貨 › 請求先管理' : isInvoice ? '請求先' : doc.partyKey.startsWith('company:') ? '委託業者登録' : 'ドライバー情報'}」の画面</a>で変更すると、ここにも反映されます。</p>
           </div>
           {/* 自社の情報（左）とロゴ（右）を横に並べる */}
           <div className="doc-from">
@@ -484,7 +488,6 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
             ))}
           </tbody>
         </table>
-        <p className="doc-row-hint no-print">各行の右の「＋」でその下に行を追加、「×」で削除します{retail ? '' : '（待機料・値引き・立替金などの行も追加できます）'}。</p>
         {retail && (
           <datalist id="doc-products">
             {retail.products.flatMap((p) => {
