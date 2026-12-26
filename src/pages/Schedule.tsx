@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import type { Store } from '../store'
 import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
@@ -262,6 +263,7 @@ export default function Schedule({ store }: { store: Store }) {
         style={{
           background: bg,
           color: textColorFor(bg),
+          ...({ '--glow': bg } as CSSProperties), // 複数台案件を強調するときの光の色（カードの色）
           // 複数日：日数分のマスの幅に伸ばす（マスの余白 6px＋枠線 1px ぶんを足す）
           ...(span ? { width: `calc(${span.e - span.s + 1} * 100% + ${7 * (span.e - span.s)}px)` } : {}),
         }}
