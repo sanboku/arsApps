@@ -454,7 +454,7 @@ function DocSheet({ doc, settings, retail }: { doc: BillingDoc; settings: Settin
       </div>
 
       <table className="doc-lines">
-        <thead><tr><th className="c-date">日付</th><th>{retail ? '品名' : '摘要'}</th><th className="c-qty">数量</th><th className="c-unit">単位</th><th className="c-price">単価{inc && '（税込）'}</th>{retail ? <th className="c-tax">税率</th> : <th className="c-amt">立替金（税込）</th>}<th className="c-amt">金額（{tx}）</th></tr></thead>
+        <thead><tr><th className="c-date">日付</th><th>{retail ? '品名' : '摘要'}</th><th className="c-qty">数量</th><th className="c-unit">単位</th><th className="c-price">単価{inc && '（税込）'}</th>{retail ? <th className="c-tax">税率</th> : <th className="c-adv">立替金（税込）</th>}<th className="c-amt">金額（{tx}）</th></tr></thead>
         <tbody>
           {doc.lines.map((l, i) => (
             <tr key={i}>
