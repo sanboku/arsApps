@@ -65,6 +65,7 @@ export interface RecurRule {
 
 /** 固定業務（毎日固定の役割） / 定期案件（期間限定の定期案件など） */
 export type SeriesType = 'fixed' | 'regular'
+export type HelperKind = 'full' | 'half'
 
 export interface Job extends Stamped {
   id: ID
@@ -84,6 +85,8 @@ export interface Job extends Stamped {
   /** 繰り返しで一括生成された場合のシリーズID と その設定 */
   seriesId?: ID
   seriesType?: SeriesType
+  /** 作業助手の案件（1日・半日）。予定表の「作業助手」の行で日ごとの件数を数える */
+  helper?: HelperKind
   seriesRule?: RecurRule
   seriesUntil?: string
   /** 複数台案件: 同じ日・同じ案件の車両をまとめるID と 何台目か */

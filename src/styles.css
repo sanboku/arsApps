@@ -928,3 +928,14 @@ select[class^="send-"] { width: 100px; }
 /* 宛名と御中は文章のように続けて並べる（宛名が2行になっても、御中は宛名の最後のすぐ後ろ） */
 .doc-sheet .doc-toname { display: block; }
 .doc-sheet .doc-toname .doc-hon { margin-left: 3mm; white-space: nowrap; }
+
+/* 月の選択（左右の矢印） */
+.month-picker { display: inline-flex; align-items: center; gap: 4px; }
+.month-picker .month-step { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; }
+
+/* 予定表：作業助手の行（担当者未定の下に固定。日ごとの件数） */
+.sched tr.row-helper th, .sched tr.row-helper td { background: #f6f8fc; height: 30px; }
+.sched tr.row-helper td.helper-cell { text-align: center; vertical-align: middle; cursor: pointer; }
+.sched tr.row-helper .helper-num { display: inline-block; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--acc); color: #fff; font-weight: 700; font-size: 12px; }
+.badge.helper-badge { background: #fff7e6; color: #8a5a00; }
+.filterbar input.q.q-wide, input.q.q-wide { width: 300px; }

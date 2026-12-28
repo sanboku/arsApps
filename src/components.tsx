@@ -660,10 +660,17 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
         <div className="boxed form">
           <div className="grid2">
             <label className="field"><span>案件種別</span>
-              <select value={seriesType} onChange={(e) => setSeriesType(e.target.value as SeriesType | '')}>
+              <select value={job.helper ? `helper-${job.helper}` : seriesType} onChange={(e) => {
+                const v = e.target.value
+                // 作業助手（1日・半日）はスポットと同じく、その日だけの案件
+                if (v.startsWith('helper-')) { setSeriesType(''); set('helper', v.slice(7) as 'full' | 'half') }
+                else { set('helper', undefined); setSeriesType(v as SeriesType | '') }
+              }}>
                 <option value="">スポット</option>
                 <option value="regular">定期案件</option>
                 <option value="fixed">固定業務</option>
+                <option value="helper-full">作業助手1日</option>
+                <option value="helper-half">作業助手半日</option>
               </select>
             </label>
             {seriesType && (
@@ -772,5 +779,21 @@ export function MemoForm({ db, initial, onSave, onClose }: { db: DB; initial: Pa
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** 月の選択（左右の矢印で前の月・次の月へ） */
+export function MonthPicker({ value, onChange }: { value: string; onChange: (m: string) => void }) {
+  const shift = (n: number) => {
+    const [y, m] = value.split('-').map(Number)
+    const d = new Date(y, m - 1 + n, 1)
+    onChange(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+  }
+  return (
+    <span className="month-picker">
+      <button type="button" className="ghost month-step" onClick={() => shift(-1)} aria-label="前の月" title="前の月"><Ic name="left" size={14} /></button>
+      <input type="month" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      <button type="button" className="ghost month-step" onClick={() => shift(1)} aria-label="次の月" title="次の月"><Ic name="right" size={14} /></button>
+    </span>
   )
 }

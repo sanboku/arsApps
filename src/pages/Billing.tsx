@@ -4,7 +4,7 @@ import type { MonthlyRow, Payee, Store } from '../store'
 import { JOB_STATUS, monthDays, today, JOB_STATUS_KEYS, entryBill, fmtStamp, isCancelled, jobStatus, stampText, entryPay, jobDateText, jobEnd, isClosed, itemPayUnit, payeeOf, pieceText, routeText, uid, useMonth, withPiece, yen } from '../store'
 import type { Job, JobStatus, MonthlyCase, MonthlyEntry, MonthlyItem, Rate, Settings } from '../types'
 import { Ic } from '../icons'
-import { FilterBar, Info, JobForm, Modal, NumInput, StopList, matchText } from '../components'
+import { FilterBar, Info, JobForm, Modal, MonthPicker, NumInput, StopList, matchText } from '../components'
 import { monthSummary, payeeList, rateText, rowPay } from '../billing'
 
 /** 受注案件一覧（その月の案件ごとの請求額・支払額。月末集計案件は上部にまとめて表示） */
@@ -107,7 +107,7 @@ export default function Ledger({ store }: { store: Store }) {
   return (
     <div className="page wide billing">
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <MonthPicker value={month} onChange={setMonth} />
         {closed ? (
           <>
             <span className="badge-closed"><Ic name="lock" size={13} /> 締め済み</span>

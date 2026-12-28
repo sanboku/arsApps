@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CSSProperties } from 'react'
 import type { Store } from '../store'
-import { JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
+import { HELPER_LABEL, helperCount, JOB_STATUS, LEAVE_LABEL, addDays, isCancelled, jobStatus, stampText, byTime, covers, jobDateText, jobEnd, fmtMD, hasOwnRow, holidayName, isClosed, isPM, repriceForDriver, leaveCount, monthDays, orderedRowKeys, parseYmd, routeText, textColorFor, today, uid, weekStart, ymd } from '../store'
 import type { DB, Job, Leave, LeaveKind, Memo } from '../types'
 import { Info, JobForm, MemoForm, Modal, SlideSeg } from '../components'
 import { Ic } from '../icons'
@@ -296,6 +296,7 @@ export default function Schedule({ store }: { store: Store }) {
         {gNo > 0 && <span className="badge" title="複数台案件">{mode === 'week' && <Ic name="truck" size={12} />}{gNo}/{group.length}</span>}
         {j.seriesId && mode === 'week' && (j.seriesType === 'fixed' ? <span className="job-icon" title="固定業務"><Ic name="pin" size={12} /></span> : <span className="job-icon" title="定期案件"><Ic name="repeat" size={12} /></span>)}
         {j.piece && <span className="badge" title={`個配 ${j.piece.qty}${j.piece.unit}`}>個配</span>}
+        {j.helper && <span className="badge helper-badge" title={HELPER_LABEL[j.helper]}>{j.helper === 'full' ? '助手1日' : '助手半日'}</span>}
         {j.monthlyId && <span className="badge icon-badge" title={`月末集計案件：${db.monthlyCases.find((c) => c.id === j.monthlyId)?.name ?? ''}（金額は月末に受注案件一覧で入力）`}><MonthlyMark /></span>}
         {span && (j.days ?? 1) > 1 && <span className="badge" title={`${jobDateText(j)}（${j.days}日間）`}>{j.days}日</span>}
         {isCancelled(j) && <span className="badge cancel-badge" title={JOB_STATUS[jobStatus(j)]}>{mode === 'week' ? CANCEL_SHORT[jobStatus(j)] : '取消'}</span>}
@@ -566,7 +567,26 @@ export default function Schedule({ store }: { store: Store }) {
                     })
                   })()}
                 </tr>
-              )),
+              )).concat(row.kind !== 'none' ? [] : (['full', 'half'] as const).map((hk) => (
+                // 担当者未定の下に固定：その日の作業助手の案件の数
+                <tr key={`helper_${hk}`} className="row-helper">
+                  <th className="sticky" colSpan={2}>
+                    <div className="row-head">
+                      <span className="row-name">{HELPER_LABEL[hk]}</span>
+                      <button className="add-btn" title={`${HELPER_LABEL[hk]}の案件を登録`} onClick={() => setForm({ initial: { date: defaultDate(), driverId: null, helper: hk }, isNew: true, tab: 'job' })}>＋</button>
+                    </div>
+                  </th>
+                  {days.map((d) => {
+                    const n = helperCount(db, d, hk)
+                    return (
+                      <td key={d} className={`helper-cell ${d === today() ? 'today-col' : ''}`} title={`${fmtMD(d)} ${HELPER_LABEL[hk]}：${n}件（クリックで登録）`}
+                        onClick={() => setForm({ initial: { date: d, driverId: null, helper: hk }, isNew: true, tab: 'job' })}>
+                        {n > 0 && <span className="helper-num">{n}</span>}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))),
             )}
           </tbody>
         </table>

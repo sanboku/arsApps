@@ -1,6 +1,6 @@
 import type { Store } from '../store'
 import { useMonth, yen } from '../store'
-import { Info } from '../components'
+import { Info, MonthPicker } from '../components'
 import { employeeSales } from '../billing'
 
 /** 前後の月（YYYY-MM） */
@@ -24,7 +24,7 @@ export default function EmployeeSalesPage({ store }: { store: Store }) {
   return (
     <div className="page wide">
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <MonthPicker value={month} onChange={setMonth} />
         <span className="small muted">自社正社員が担当した案件の売上（請求額・税抜）です。社員には支払がないので、請求額をそのまま売上としています。</span>
       </div>
 

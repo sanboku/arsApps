@@ -17,6 +17,12 @@ export function partyJobs(db: DB, month: string, kind: BillingDoc['kind'], party
  * 月末集計案件の帳票の行。請求は先方データ、支払はドライバーごとの配送表の数量から。
  * 品目ごとに「数量 × 単価」の1行、調整額があれば1行追加。
  */
+/** 帳票に書くドライバー名：フルネームで、姓と名の間のスペースは詰める */
+export const driverFullName = (db: DB, id: string | null | undefined) => {
+  const d = db.drivers.find((x) => x.id === id)
+  return d ? (d.fullName || d.displayName).replace(/[\s\u3000]+/g, '') : ''
+}
+
 export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], partyKey: string): DocLine[] {
   const lines: DocLine[] = []
   for (const r of monthlyRows(db, month)) {
@@ -41,7 +47,7 @@ export function monthlyLines(db: DB, month: string, kind: BillingDoc['kind'], pa
       for (const d of r.drivers) {
         if (d.payee?.key !== partyKey) continue
         date = rangeOf(d.driverId)
-        const who = partyKey.startsWith('company:') ? ` ／ ${db.drivers.find((x) => x.id === d.driverId)?.displayName ?? ''}` : ''
+        const who = partyKey.startsWith('company:') ? `／${driverFullName(db, d.driverId)}` : ''
         const e = d.entry
         if (!e) {
           lines.push({ date, text: `${r.c.name}（配送表未入力・稼働${d.days}日）${who}`, amount: 0 })
@@ -97,8 +103,15 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   const jobs = partyJobs(db, month, kind, partyKey)
   const to = recipientOf(db, kind, partyKey)
   const amountOf = (j: Job) => (kind === 'invoice' ? j.billAmount : j.payAmount)
-  // 会社あての支払明細は、どのドライバーの分か分かるように名前を付ける
-  const whoOf = (j: Job) => (kind === 'payment' && partyKey.startsWith('company:') ? ` ／ ${db.drivers.find((d) => d.id === j.driverId)?.displayName ?? ''}` : '')
+  // 請求書と会社あての支払明細は、どのドライバーの分か分かるようにフルネーム（姓と名の間のスペースなし）を付ける
+  const withWho = kind === 'invoice' || partyKey.startsWith('company:')
+  const whoOf = (g: Job[]) => {
+    if (!withWho) return ''
+    // 請求が定額の複数台案件は、その案件の全車両のドライバーを書く
+    const all = g.flatMap((x) => (kind === 'invoice' && x.billPerCase && x.groupId ? db.jobs.filter((y) => y.groupId === x.groupId).sort((a, b) => (a.groupIndex ?? 0) - (b.groupIndex ?? 0)) : [x]))
+    const names = [...new Set(all.map((x) => driverFullName(db, x.driverId)).filter(Boolean))]
+    return names.length ? `／${names.join('・')}` : ''
+  }
 
   const unitOf = (j: Job) => (j.piece ? (kind === 'invoice' ? j.piece.billUnit : j.piece.payUnit) : 0)
 
@@ -110,7 +123,9 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   const groups = new Map<string, Job[]>()
   for (const j of jobs.filter((x) => !(kind === 'invoice' && x.billPerCase && x.groupId && !isRep(x)))) {
     const price = j.piece ? `p${unitOf(j)}${j.piece.unit}` : amountOf(j)
-    const key = j.seriesId ? `s:${j.seriesId}:${price}:${whoOf(j)}:${routeText(j)}` : `j:${j.id}`
+    // 会社あての支払明細は、ドライバーごとに分ける
+    const who = kind === 'payment' && partyKey.startsWith('company:') ? j.driverId : ''
+    const key = j.seriesId ? `s:${j.seriesId}:${price}:${who}:${routeText(j)}` : `j:${j.id}`
     groups.set(key, [...(groups.get(key) ?? []), j])
   }
   const lines: DocLine[] = [...groups.values()].map((g) => {
@@ -118,19 +133,19 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
     const km = g.reduce((s, x) => s + (x.distance ?? 0), 0)
     const advance = g.reduce((s, x) => s + (x.advance ?? 0), 0)
     const amount = g.reduce((s, x) => s + amountOf(x), 0)
-    // 距離は1件だけの案件に付ける（定期案件など、まとめた行には合計距離を書かない）
-    const kmText = km && g.length === 1 ? `（${km.toLocaleString()}km）` : ''
+    // 距離はスポットの案件だけに付ける（定期案件・固定業務には書かない）
+    const kmText = km && !j.seriesId ? `（${km.toLocaleString()}km）` : ''
     // 複数日の案件は最終日まで（例：12/15〜12/17）
     const date = g.length === 1 ? ((j.days ?? 1) > 1 ? `${md(j.date)}〜${md(jobEnd(j))}` : md(j.date)) : `${md(j.date)}〜${md(jobEnd(g[g.length - 1]))}`
     if (j.piece) {
       const qty = g.reduce((s, x) => s + (x.piece?.qty ?? 0), 0)
       const worked = g.filter((x) => (x.piece?.qty ?? 0) > 0).length // 数量が入っている日だけ数える
       const days = g.length > 1 ? `（${worked}日稼働）` : ''
-      return { date, text: `${routeText(j)}${days}${kmText}${whoOf(j)}`, qty, unit: j.piece.unit, price: unitOf(j), advance, amount }
+      return { date, text: `${routeText(j)}${days}${kmText}${whoOf(g)}`, qty, unit: j.piece.unit, price: unitOf(j), advance, amount }
     }
     // 1件だけの行：スポット（チャーター）は「1式」、繰り返しの案件の1回だけの行は「1件」
-    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: 1, unit: j.seriesId ? '件' : '式', price: amount, advance, amount }
-    return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: g.length, unit: '回', price: amountOf(j), advance, amount }
+    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(g)}`, qty: 1, unit: j.seriesId ? '件' : '式', price: amount, advance, amount }
+    return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(g)}`, qty: g.length, unit: '回', price: amountOf(j), advance, amount }
   })
   lines.unshift(...monthlyLines(db, month, kind, partyKey))
   return {

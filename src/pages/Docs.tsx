@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { Store } from '../store'
-import { fmtMD, isClosed, stampText, today, useMonth, yen } from '../store'
+import { fmtMD, isClosed, monthJa, payeeOf, stampText, today, useMonth, yen } from '../store'
 import type { BillingDoc, SendStatus } from '../types'
 import { monthSummary, payeeList, type SumRow } from '../billing'
-import { FilterBar, Info, Modal, matchText } from '../components'
+import { FilterBar, Info, Modal, MonthPicker, matchText } from '../components'
 import { Ic } from '../icons'
 import DocEditor, { SEND_STATUSES, buildDoc, duplicateDoc, nextDocNumber, partyTotal, withRecipient } from './DocEditor'
 
@@ -23,7 +23,7 @@ export default function Docs({ store }: { store: Store }) {
   return (
     <div className="page wide billing">
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <MonthPicker value={month} onChange={setMonth} />
         {closed ? <span className="badge-closed"><Ic name="lock" size={13} /> 締め済み</span> : <span className="small muted">締め前</span>}
         <span className="small muted">作成 {docs.length}件・送付済み {sent}件</span>
         <span className="spacer" />
@@ -87,8 +87,15 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
     const to = withRecipient(db, d)
     return matchText(q, to.toName, d.number) && (!fKind || fKind === d.kind) && fMade !== 'none' && (fMade !== 'made' || !d.edited) && (fMade !== 'edited' || d.edited) && (!fSend || (d.sendStatus ?? '未送付') === fSend)
   })
-  const total = listed(byClient).length + listed(byPayee).length + manual.length
-  const shownCount = inv.length + pay.length + manualShown.length
+  // 宛先・番号の文字で探すときは、月をまたいで作成済みの帳票すべてから探す（新しい月から順に）
+  const searching = !!q.trim()
+  const shortOf = (d: BillingDoc) => d.partyKey.startsWith('client:') ? db.clients.find((c) => `client:${c.id}` === d.partyKey)?.name : db.drivers.map((x) => payeeOf(db, x.id)).find((p) => p?.key === d.partyKey)?.short
+  const allFound = db.docs
+    .filter((d) => matchText(q, withRecipient(db, d).toName, shortOf(d), d.number) && (!fKind || fKind === d.kind) &&
+      (fMade !== 'none') && (fMade !== 'made' || !d.edited) && (fMade !== 'edited' || d.edited) && (!fSend || (d.sendStatus ?? '未送付') === fSend))
+    .sort((a, b) => b.month.localeCompare(a.month) || a.kind.localeCompare(b.kind) || a.number.localeCompare(b.number))
+  const total = searching ? db.docs.length : listed(byClient).length + listed(byPayee).length + manual.length
+  const shownCount = searching ? allFound.length : inv.length + pay.length + manualShown.length
   /** 帳票を開く（なければ受注案件一覧から作成） */
   const open = (kind: BillingDoc['kind'], key: string) => {
     const existing = docOf(kind, key)
@@ -148,7 +155,7 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
           <p>行をクリックすると帳票の画面が開きます（まだ作っていない帳票は、受注案件一覧の内容から作って開きます）。帳票の画面で「編集」「印刷」「PDF保存」「複製」ができます。右上の「＋ 新規作成」で白紙の帳票も作れます。</p>
           <p>自社正社員・担当者未定の案件は支払明細書の対象外です。</p>
         </Info>
-        <input className="q" placeholder="宛先・番号で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="q q-wide" placeholder="宛先・番号で探す（すべての月）" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={fKind} onChange={(e) => setFKind(e.target.value as typeof fKind)}>
           <option value="">種類：すべて</option>
           <option value="invoice">請求書</option>
@@ -165,23 +172,60 @@ function DocLists({ store, month, closed, onOpen, byClient, byPayee }: {
           {SEND_STATUSES.map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       </FilterBar>
-      {(!fKind || fKind === 'invoice') && (
+      {searching && <SearchResults store={store} q={q.trim()} list={allFound} onOpen={onOpen} />}
+      {!searching && (!fKind || fKind === 'invoice') && (
         <div className="card">
           <h3>請求書</h3>
           {section('invoice', inv)}
         </div>
       )}
-      {(!fKind || fKind === 'payment') && (
+      {!searching && (!fKind || fKind === 'payment') && (
         <div className="card">
           <h3>支払明細書</h3>
           {section('payment', pay)}
         </div>
       )}
-      <ManualDocs store={store} list={manualShown} onOpen={onOpen} />
+      {!searching && <ManualDocs store={store} list={manualShown} onOpen={onOpen} />}
     </>
   )
 }
 
+
+/** 宛先・番号で探したときの結果（すべての月の作成済みの帳票） */
+function SearchResults({ store, q, list, onOpen }: { store: Store; q: string; list: BillingDoc[]; onOpen: (id: string) => void }) {
+  const { db, update } = store
+  return (
+    <div className="card">
+      <h3>「{q}」の検索結果 <span className="small muted">すべての月の作成済みの帳票（{list.length}件）。まだ作っていない帳票は出ません。</span></h3>
+      <table>
+        <thead><tr><th>月</th><th>種類</th><th>番号</th><th>宛先</th><th className="right">金額（税抜）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>
+        <tbody>
+          {list.length === 0 && <tr><td colSpan={8} className="muted">条件に合う帳票はありません。</td></tr>}
+          {list.map((d) => (
+            <tr key={d.id} className="clickable" onClick={() => onOpen(d.id)} title="クリックで帳票を開きます">
+              <td className="nowrap">{monthJa(d.month)}</td>
+              <td className="nowrap">{d.kind === 'invoice' ? '請求書' : '支払明細書'}{d.manual && <span className="small muted">（新規作成）</span>}</td>
+              <td>{d.number}</td>
+              <td>{withRecipient(db, d).toName || <span className="muted">（宛先なし）</span>}</td>
+              <td className="right">{yen(d.lines.reduce((s, l) => s + (l.amount || 0), 0))}</td>
+              <td onClick={(e) => e.stopPropagation()}>
+                <select className={`send-${d.sendStatus ?? '未送付'}`} value={d.sendStatus ?? '未送付'} onChange={(e) => {
+                  const v = e.target.value as SendStatus
+                  update((db) => ({ ...db, docs: db.docs.map((x) => (x.id === d.id ? { ...x, sendStatus: v, sentAt: v === '送付済み' ? today() : x.sentAt } : x)) }))
+                }}>
+                  {SEND_STATUSES.map((x) => <option key={x}>{x}</option>)}
+                </select>
+                <div className="small muted send-date">{d.sendStatus === '送付済み' && d.sentAt ? `${fmtMD(d.sentAt)} 送付` : '\u00a0'}</div>
+              </td>
+              <td className="small muted">{stampText(d) || '—'}</td>
+              <td className="nowrap"><button className="small" onClick={(e) => { e.stopPropagation(); onOpen(d.id) }}>開く</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 /** 「＋ 新規作成」で作った帳票の一覧（受注案件一覧とは連動しない） */
 function ManualDocs({ store, list, onOpen }: { store: Store; list: BillingDoc[]; onOpen: (id: string) => void }) {

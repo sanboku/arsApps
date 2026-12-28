@@ -515,3 +515,12 @@ export function useMonth(): [string, (m: string) => void] {
   }
   return [month, setMonth]
 }
+
+/** 作業助手の種類の表示 */
+export const HELPER_LABEL = { full: '作業助手1日', half: '作業助手半日' } as const
+/** その日の作業助手の案件の数（キャンセルは除く） */
+export const helperCount = (db: DB, date: string, kind: 'full' | 'half') =>
+  db.jobs.filter((j) => j.helper === kind && covers(j, date) && !isCancelled(j)).length
+
+/** 月の表示（例：2026年12月） */
+export const monthJa = (m: string) => `${m.slice(0, 4)}年${+m.slice(5, 7)}月`

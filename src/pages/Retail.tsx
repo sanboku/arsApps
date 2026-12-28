@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Store } from '../store'
-import { findProduct, fmtMD, productPrice, stampText, today, uid, useMonth, yen } from '../store'
+import { findProduct, fmtMD, monthJa, productPrice, stampText, today, uid, useMonth, yen } from '../store'
 import type { BillingDoc, Product, RetailClient, SendStatus } from '../types'
-import { FilterBar, Info, Modal, NumInput, RowEditButtons, SlideSeg, matchText, useRowEdit } from '../components'
+import { FilterBar, Info, Modal, MonthPicker, NumInput, RowEditButtons, SlideSeg, matchText, useRowEdit } from '../components'
 import DocEditor, { LOGO_SRC, SEND_STATUSES, defaultDue, docTotals, nextNumber, withRecipient } from './DocEditor'
 
 /**
@@ -384,7 +384,9 @@ export function RetailDocsPage({ store }: { store: Store }) {
   const [q, setQ] = useState('')
   const [fClient, setFClient] = useState('')
   const [fSend, setFSend] = useState<'' | SendStatus>('')
-  const list = all.filter((d) => matchText(q, withRecipient(db, d).toName, d.number, ...d.lines.map((l) => l.text)) && (!fClient || d.partyKey === `retail:${fClient}`) && (!fSend || (d.sendStatus ?? '未送付') === fSend))
+  // 文字で探すときは、月をまたいですべての請求書から探す（新しい月から順に）
+  const base = q.trim() ? [...db.retailDocs].sort((a, b) => b.number.localeCompare(a.number)) : all
+  const list = base.filter((d) => matchText(q, withRecipient(db, d).toName, d.number, ...d.lines.map((l) => l.text)) && (!fClient || d.partyKey === `retail:${fClient}`) && (!fSend || (d.sendStatus ?? '未送付') === fSend))
   const fActive = !!(q || fClient || fSend)
   const doc = openDoc ? db.retailDocs.find((d) => d.id === openDoc) : undefined
   const setDocs = (fn: (docs: BillingDoc[]) => BillingDoc[]) => update((db) => ({ ...db, retailDocs: fn(db.retailDocs) }))
@@ -392,13 +394,13 @@ export function RetailDocsPage({ store }: { store: Store }) {
   return (
     <div className="page wide billing">
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <MonthPicker value={month} onChange={setMonth} />
         <span className="small muted">作成 {all.length}件・送付済み {all.filter((d) => d.sendStatus === '送付済み').length}件</span>
         <span className="spacer" />
         <button onClick={() => setCreating('new')} disabled={!db.retailClients.length} title={db.retailClients.length ? undefined : '先に「請求先管理」で請求先を登録してください'}>＋ 新規作成</button>
       </div>
-      <FilterBar active={fActive} shown={list.length} total={all.length} onClear={() => { setQ(''); setFClient(''); setFSend('') }}>
-        <input className="q" placeholder="請求先・番号・品名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+      <FilterBar active={fActive} shown={list.length} total={base.length} onClear={() => { setQ(''); setFClient(''); setFSend('') }}>
+        <input className="q q-wide" placeholder="請求先・番号・品名で探す（すべての月）" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={fClient} onChange={(e) => setFClient(e.target.value)}>
           <option value="">請求先：すべて</option>
           {db.retailClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -409,15 +411,16 @@ export function RetailDocsPage({ store }: { store: Store }) {
         </select>
       </FilterBar>
       <div className="card">
-        <h3>雑貨関連請求書</h3>
+        <h3>雑貨関連請求書{q.trim() && <span className="small muted">　「{q.trim()}」の検索結果（すべての月）</span>}</h3>
         {list.length === 0 ? (
           <p className="muted">{all.length ? '条件に合う請求書はありません。' : 'この月の請求書はまだありません。「＋ 新規作成」で作ります。'}</p>
         ) : (
           <table>
-            <thead><tr><th>番号</th><th>請求先</th><th>請求日</th><th className="right">請求金額（税込）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>
+            <thead><tr>{q.trim() && <th>月</th>}<th>番号</th><th>請求先</th><th>請求日</th><th className="right">請求金額（税込）</th><th>送付状況</th><th>最終更新</th><th></th></tr></thead>
             <tbody>
               {list.map((d) => (
                 <tr key={d.id} className="clickable" onClick={() => { setEditNow(false); setOpenDoc(d.id) }} title="クリックで請求書を開きます">
+                  {q.trim() && <td className="nowrap">{monthJa(d.month)}</td>}
                   <td>{d.number}</td>
                   <td>{withRecipient(db, d).toName || <span className="muted">（請求先なし）</span>}</td>
                   <td>{d.issueDate.replace(/-/g, '/')}</td>
