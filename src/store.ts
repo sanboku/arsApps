@@ -470,6 +470,8 @@ const load = (): DB => {
       })
       // 旧形式の「完了」チェックを状態（status）に移す
       db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
+      // 初期の版で作った帳票は、月末集計の行の摘要に「　1,900個 × @120」と数量・単価が入っていた → それぞれの欄へ移す
+      db.docs = db.docs.map((d) => ({ ...d, lines: d.lines.map(splitOldQtyText) }))
       return db
     }
   } catch {
@@ -521,6 +523,15 @@ export const HELPER_LABEL = { full: '作業助手1日', half: '作業助手半�
 /** その日の作業助手の案件の数（キャンセルは除く） */
 export const helperCount = (db: DB, date: string, kind: 'full' | 'half') =>
   db.jobs.filter((j) => j.helper === kind && covers(j, date) && !isCancelled(j)).length
+
+/** 旧形式の帳票の行「C通販 配送便 小物　1,900個 × @120（稼働22日）」を、摘要と数量・単位・単価に分ける */
+export function splitOldQtyText<L extends { text: string; qty?: number; unit?: string; price?: number }>(l: L): L {
+  if (l.qty !== undefined && l.qty !== null && (l.qty as unknown) !== '') return l
+  const m = /^(.*?)[\s\u3000]+([\d,]+)\s*([^\d\s×@]+?)\s*×\s*@([\d,]+)(.*)$/.exec(l.text)
+  if (!m) return l
+  const num = (x: string) => Number(x.replace(/,/g, ''))
+  return { ...l, text: `${m[1]}${m[5]}`, qty: num(m[2]), unit: m[3], price: num(m[4]) }
+}
 
 /** 月の表示（例：2026年12月） */
 export const monthJa = (m: string) => `${m.slice(0, 4)}年${+m.slice(5, 7)}月`
