@@ -66,6 +66,8 @@ export default function Schedule({ store }: { store: Store }) {
     })
   }
   const [hoverGroup, setHoverGroup] = useState<string | null>(null)
+  // カードをドラッグ中（複数日のカードの上でも、下のマスにドロップできるようにする）
+  const [cardDrag, setCardDrag] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
   const days = mode === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i)) : monthDays(cursor)
@@ -232,6 +234,7 @@ export default function Schedule({ store }: { store: Store }) {
     e.preventDefault()
     setOverKey('')
     setHoverGroup(null)
+    setCardDrag(false)
     const raw = e.dataTransfer.getData('text/plain')
     const copy = e.ctrlKey || e.altKey
     const [kind, id, grab] = raw.split(':')
@@ -277,7 +280,10 @@ export default function Schedule({ store }: { store: Store }) {
           }
           e.dataTransfer.setData('text/plain', `job:${j.id}${grab}`)
           e.dataTransfer.effectAllowed = 'copyMove'
+          // ドラッグが始まってから切り替える（すぐに変えるとドラッグが止まるブラウザがある）
+          setTimeout(() => setCardDrag(true), 0)
         }}
+        onDragEnd={() => { setCardDrag(false); setOverKey('') }}
         onMouseEnter={() => j.groupId && setHoverGroup(j.groupId)}
         onMouseLeave={() => setHoverGroup(null)}
         onClick={(e) => {
@@ -428,7 +434,7 @@ export default function Schedule({ store }: { store: Store }) {
       )}
 
       <div className="sched-wrap" ref={wrapRef}>
-        <table className={`sched ${mode}`} style={mode === 'month' ? { minWidth: 200 + days.length * 104 } : undefined}>
+        <table className={`sched ${mode} ${cardDrag ? 'card-dragging' : ''}`} style={mode === 'month' ? { minWidth: 200 + days.length * 104 } : undefined}>
           <colgroup>
             <col className="c-name" />
             <col className="c-half" />

@@ -880,3 +880,6 @@ button.icon-btn { padding: 6px 12px; display: inline-flex; align-items: center; 
 @media (max-width: 900px) { .doc-form-grid { grid-template-columns: 1fr 1fr; } }
 @media print { .doc-tip { display: none !important; } }
 select[class^="send-"] { width: 100px; }
+
+/* カードのドラッグ中は、複数日のカード（右のマスまで伸びている）の上でも下のマスにドロップできるように */
+.sched.card-dragging .job.span { pointer-events: none; }
