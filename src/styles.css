@@ -504,7 +504,7 @@ tr.row-off td { color: #b3b8cf; }
 .doc-to { flex: 1; max-width: 95mm; padding-top: 2mm; }
 .doc-zip, .doc-addr { min-height: 1.3em; font-size: 9pt; }
 .doc-toname { display: flex; align-items: baseline; gap: 3mm; border-bottom: var(--doc-bw) solid #111; margin: 1.5mm 0 0; padding-bottom: .5mm; font-size: 13pt; font-weight: 700; }
-.doc-toname .doc-name { flex: 1; }
+.doc-toname .doc-name { flex: 0 1 auto; min-width: 0; } /* 御中は宛名のすぐ横に */
 .doc-toname .doc-hon { flex-shrink: 0; font-weight: 400; font-size: 11pt; }
 .doc-to-hint { font-size: 10px; color: #64748b; margin: 1mm 0 0; }
 .doc-from { display: flex; align-items: flex-start; gap: 4mm; font-size: 8.5pt; line-height: 1.5; }
@@ -925,3 +925,6 @@ select[class^="send-"] { width: 100px; }
 /* 内訳の「内訳」「立替金」の見出しは上下中央に */
 .doc-breakdown th { vertical-align: middle; }
 .doc-form-subject { grid-column: 1 / -1; }
+/* 宛名と御中は文章のように続けて並べる（宛名が2行になっても、御中は宛名の最後のすぐ後ろ） */
+.doc-sheet .doc-toname { display: block; }
+.doc-sheet .doc-toname .doc-hon { margin-left: 3mm; white-space: nowrap; }
