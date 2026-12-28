@@ -494,6 +494,7 @@ tr.row-off td { color: #b3b8cf; }
 .doc-hint { color: #e2e8f0; font-size: 12px; text-align: center; margin: 8px 0; }
 /* 帳票（A4）。上部は詰め気味にして、明細の行をなるべく多く載せる */
 .doc-sheet {
+  --doc-bw: .5px; /* 帳票の枠線の太さ */
   background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 11mm 13mm; box-shadow: 0 4px 20px #0005;
   font-size: 9.5pt; line-height: 1.45; color: #111; font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic', sans-serif;
 }
@@ -502,7 +503,7 @@ tr.row-off td { color: #b3b8cf; }
 .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; }
 .doc-to { flex: 1; max-width: 95mm; padding-top: 2mm; }
 .doc-zip, .doc-addr { min-height: 1.3em; font-size: 9pt; }
-.doc-toname { display: flex; align-items: baseline; gap: 3mm; border-bottom: 1px solid #111; margin: 1.5mm 0 0; padding-bottom: .5mm; font-size: 13pt; font-weight: 700; }
+.doc-toname { display: flex; align-items: baseline; gap: 3mm; border-bottom: var(--doc-bw) solid #111; margin: 1.5mm 0 0; padding-bottom: .5mm; font-size: 13pt; font-weight: 700; }
 .doc-toname .doc-name { flex: 1; }
 .doc-toname .doc-hon { flex-shrink: 0; font-weight: 400; font-size: 11pt; }
 .doc-to-hint { font-size: 10px; color: #64748b; margin: 1mm 0 0; }
@@ -523,14 +524,14 @@ tr.row-off td { color: #b3b8cf; }
 .doc-box:first-child { flex: 1.15; }
 .doc-box:last-child { flex: 1; }
 .doc-box.due-only { flex: 0 0 42mm; }
-.doc-box th { border: 1px solid #333; background: #fff; color: #111; font-weight: 700; text-align: center; padding: .8mm 2mm; }
-.doc-box td { border: 1px solid #333; padding: 1.2mm 2mm; text-align: right; white-space: nowrap; }
+.doc-box th { border: var(--doc-bw) solid #333; background: #fff; color: #111; font-weight: 700; text-align: center; padding: .8mm 2mm; }
+.doc-box td { border: var(--doc-bw) solid #333; padding: 1.2mm 2mm; text-align: right; white-space: nowrap; }
 .doc-box td.grand { font-size: 12pt; font-weight: 700; }
 .doc-box td.doc-bank { text-align: left; white-space: pre-wrap; font-size: 8.5pt; }
 .doc-box input[type='date'] { width: 32mm; }
 .doc-lines { width: 100%; border-collapse: collapse; }
-.doc-lines th { background: #fff; color: #111; font-size: 9pt; font-weight: 700; border: 1px solid #333; text-align: center; padding: .8mm 1.5mm; }
-.doc-lines td { border: 1px solid #333; border-top-color: #bbb; border-bottom-color: #bbb; padding: .3mm 1.5mm; vertical-align: middle; height: 6.2mm; }
+.doc-lines th { background: #fff; color: #111; font-size: 9pt; font-weight: 700; border: var(--doc-bw) solid #333; text-align: center; padding: .8mm 1.5mm; }
+.doc-lines td { border: var(--doc-bw) solid #333; border-top-color: #bbb; border-bottom-color: #bbb; padding: .3mm 1.5mm; vertical-align: middle; height: 6.2mm; }
 .doc-lines tbody tr:last-child td { border-bottom-color: #333; }
 .doc-lines td input { border-bottom: none; }
 .doc-lines textarea.line-text { border: none; resize: none; overflow: hidden; field-sizing: content; min-height: 1.45em; line-height: 1.45; display: block; }
@@ -556,14 +557,14 @@ tr.row-off td { color: #b3b8cf; }
 .print-only { display: none; }
 .doc-end { display: flex; flex-direction: column; align-items: stretch; gap: 3mm; margin-top: 3mm; break-inside: avoid; }
 .doc-breakdown { align-self: flex-end; border-collapse: collapse; font-size: 9pt; width: 92mm; }
-.doc-breakdown th, .doc-breakdown td { border: 1px solid #333; padding: .8mm 2.5mm; }
+.doc-breakdown th, .doc-breakdown td { border: var(--doc-bw) solid #333; padding: .8mm 2.5mm; }
 .doc-breakdown th { font-weight: 700; text-align: center; width: 16mm; white-space: nowrap; }
 .doc-breakdown td.r { text-align: right; white-space: nowrap; }
 .doc-breakdown tr.sub td { font-size: 8.5pt; color: #444; }
 .doc-incl { font-size: 7.5pt; color: #444; }
 .doc-breakdown .grand th, .doc-breakdown .grand td { font-weight: 700; font-size: 10pt; }
-.doc-note { border: 1px solid #333; font-size: 9pt; }
-.doc-note-head { font-weight: 700; padding: .6mm 2.5mm; border-bottom: 1px solid #333; }
+.doc-note { border: var(--doc-bw) solid #333; font-size: 9pt; }
+.doc-note-head { font-weight: 700; padding: .6mm 2.5mm; border-bottom: var(--doc-bw) solid #333; }
 .doc-note textarea { border: none; resize: none; field-sizing: content; min-height: 1.45em; padding: 1mm 2.5mm; display: block; }
 .doc-note-print { white-space: pre-wrap; padding: 1mm 2.5mm; }
 
@@ -582,7 +583,8 @@ tr.row-off td { color: #b3b8cf; }
   body.doc-open #root { display: none; }
   body.doc-open .doc-overlay { position: static; background: none; padding: 0; overflow: visible; }
   body.doc-open .doc-toolbar, body.doc-open .doc-hint { display: none; }
-  body.doc-open .doc-sheet { box-shadow: none; margin: 0; padding: 0; width: auto; min-height: 0; }
+  /* 右に少し余白を残す（表の右端の枠線が用紙の外にはみ出して切れないように） */
+  body.doc-open .doc-sheet { box-shadow: none; margin: 0; padding: 0 1.2mm 0 .4mm; width: auto; min-height: 0; }
   .doc-sheet input, .doc-sheet textarea { border-bottom: none !important; outline: none !important; background: none !important; }
   .print-only { display: inline; }
   span.print-only.amt { display: block; }
@@ -883,3 +885,23 @@ select[class^="send-"] { width: 100px; }
 
 /* カードのドラッグ中は、複数日のカード（右のマスまで伸びている）の上でも下のマスにドロップできるように */
 .sched.card-dragging .job.span { pointer-events: none; }
+
+/*
+ * 帳票の枠線：細い線（0.5px）で描く。
+ * ブラウザは1pxより細い border を印刷で1pxに太らせるため、枠線は border ではなく内側の影で描く。
+ * 各マスは「右」と「下」の線、表全体は「左」と「上」の線を受け持つ（同じ所に線が重ならないように）。
+ */
+.doc-sheet { --doc-line: #333; --doc-row: #bbb; }
+.doc-sheet .doc-lines th, .doc-sheet .doc-lines td,
+.doc-sheet .doc-box th, .doc-sheet .doc-box td,
+.doc-sheet .doc-breakdown th, .doc-sheet .doc-breakdown td { border: none; background: transparent; }
+.doc-sheet .doc-lines, .doc-sheet .doc-box, .doc-sheet .doc-breakdown { box-shadow: inset var(--doc-bw) var(--doc-bw) 0 var(--doc-line); }
+.doc-sheet .doc-box th, .doc-sheet .doc-box td,
+.doc-sheet .doc-breakdown th, .doc-sheet .doc-breakdown td { box-shadow: inset calc(-1 * var(--doc-bw)) calc(-1 * var(--doc-bw)) 0 var(--doc-line); }
+/* 明細：見出しは上の線も持つ（2ページ目以降に見出しを繰り返したときも上に線が出るように）。行の間は薄い線 */
+.doc-sheet .doc-lines thead th { box-shadow: inset calc(-1 * var(--doc-bw)) calc(-1 * var(--doc-bw)) 0 var(--doc-line), inset 0 var(--doc-bw) 0 var(--doc-line); }
+.doc-sheet .doc-lines tbody td { box-shadow: inset calc(-1 * var(--doc-bw)) 0 0 var(--doc-line), inset 0 calc(-1 * var(--doc-bw)) 0 var(--doc-row); }
+.doc-sheet .doc-lines tbody tr:last-child td { box-shadow: inset calc(-1 * var(--doc-bw)) calc(-1 * var(--doc-bw)) 0 var(--doc-line); }
+.doc-sheet .doc-note { border: none; box-shadow: inset 0 0 0 var(--doc-bw) var(--doc-line); }
+.doc-sheet .doc-note-head { border-bottom: none; box-shadow: inset 0 calc(-1 * var(--doc-bw)) 0 var(--doc-line); }
+.doc-sheet .doc-toname { border-bottom: none; background: linear-gradient(to top, #111 var(--doc-bw), transparent var(--doc-bw)); }
