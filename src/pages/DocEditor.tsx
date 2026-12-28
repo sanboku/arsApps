@@ -106,7 +106,8 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
   // 請求書と会社あての支払明細は、どのドライバーの分か分かるようにフルネーム（姓と名の間のスペースなし）を付ける
   const withWho = kind === 'invoice' || partyKey.startsWith('company:')
   const whoOf = (g: Job[]) => {
-    if (!withWho) return ''
+    // 定期案件・固定業務の行には付けない（会社あての支払明細は、どのドライバーの分か分かるように付ける）
+    if (!withWho || (kind === 'invoice' && g[0].seriesId)) return ''
     // 請求が定額の複数台案件は、その案件の全車両のドライバーを書く
     const all = g.flatMap((x) => (kind === 'invoice' && x.billPerCase && x.groupId ? db.jobs.filter((y) => y.groupId === x.groupId).sort((a, b) => (a.groupIndex ?? 0) - (b.groupIndex ?? 0)) : [x]))
     const names = [...new Set(all.map((x) => driverFullName(db, x.driverId)).filter(Boolean))]

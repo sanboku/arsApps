@@ -934,7 +934,11 @@ select[class^="send-"] { width: 100px; }
 .month-picker .month-step { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; }
 
 /* 予定表：作業助手の行（担当者未定の下に固定。日ごとの件数） */
-.sched tr.row-helper th, .sched tr.row-helper td { background: #f6f8fc; height: 30px; }
+.sched tr.row-helper th, .sched tr.row-helper td { background: #f6f8fc; height: 20px; padding-top: 1px; padding-bottom: 1px; }
+.sched tr.row-helper .row-head { min-height: 0; }
+.sched tr.row-helper .row-name { font-size: 12px; }
+.sched tr.row-helper .add-btn { width: 18px; height: 18px; font-size: 12px; }
+.sched tr.row-helper .helper-num { padding: 0 7px; font-size: 11px; line-height: 16px; }
 .sched tr.row-helper td.helper-cell { text-align: center; vertical-align: middle; cursor: pointer; }
 .sched tr.row-helper .helper-num { display: inline-block; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--acc); color: #fff; font-weight: 700; font-size: 12px; }
 .badge.helper-badge { background: #fff7e6; color: #8a5a00; }

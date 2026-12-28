@@ -473,6 +473,12 @@ function SettingsTab({ store }: { store: Store }) {
             <label className="field"><span>軽減税率(%)（雑貨の食品など）</span><NumInput min={0} value={d.reducedTaxRate ?? 8} onChange={(e) => set('reducedTaxRate', +e.target.value)} /></label>
           </div>
           <label className="field"><span>振込先（請求書に印字）</span><input value={d.bank} onChange={(e) => set('bank', e.target.value)} /></label>
+          <label className="field"><span>作業助手の請求先（予定表で案件種別を「作業助手」にすると自動で入ります）</span>
+            <select value={d.helperClientId ?? ''} onChange={(e) => set('helperClientId', e.target.value)}>
+              <option value="">（自動で入れない）</option>
+              {store.db.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
           <div className="row">
             <span className="spacer" />
             <button className="ghost" onClick={() => setD(null)}>キャンセル</button>

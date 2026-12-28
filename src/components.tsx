@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes,
 import { createPortal } from 'react-dom'
 import { Ic } from './icons'
 import type { DB, Job, Memo, Piece, RecurRule, SeriesType, Stamped } from './types'
-import { CARD_COLORS, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
+import { CARD_COLORS, withHelper, WEEKDAYS, WEEKDAYS_MON_FIRST, addDays, caseBill, covers, emptyJob, jobEnd, parseYmd, setCaseBill, isClosed, ratePay, ratesFor, recurDates, repriceForDriver, stampText, textColorFor, today, uid, withPiece, yen } from './store'
 
 /** stamp を渡すと、タイトルの下に「最終更新：〇〇（日時）」を表示する */
 export function Modal({ title, onClose, children, wide, stamp, info }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; stamp?: Stamped; info?: ReactNode }) {
@@ -663,8 +663,9 @@ export function JobForm({ db, initial, isNew, title, header, defaultType, onSave
               <select value={job.helper ? `helper-${job.helper}` : seriesType} onChange={(e) => {
                 const v = e.target.value
                 // 作業助手（1日・半日）はスポットと同じく、その日だけの案件
-                if (v.startsWith('helper-')) { setSeriesType(''); set('helper', v.slice(7) as 'full' | 'half') }
-                else { set('helper', undefined); setSeriesType(v as SeriesType | '') }
+                // 作業助手を選ぶと、案件名（積み地の欄）と請求先が自動で入る
+                if (v.startsWith('helper-')) { setSeriesType(''); setJob((j) => withHelper(db, j, v.slice(7) as 'full' | 'half')) }
+                else { if (job.helper) setJob((j) => withHelper(db, j, undefined)); setSeriesType(v as SeriesType | '') }
               }}>
                 <option value="">スポット</option>
                 <option value="regular">定期案件</option>

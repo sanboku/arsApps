@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import JapaneseHolidays from 'japanese-holidays'
-import type { DB, Driver, Job, JobStatus, Product, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings } from './types'
+import type { DB, Driver, Job, JobStatus, Product, LeaveKind, MonthlyCase, MonthlyEntry, MonthlyItem, PartyInfo, Piece, Rate, RecurRule, SeriesType, Settings, HelperKind } from './types'
 
 // ---- 日付ユーティリティ（ローカル日付を YYYY-MM-DD で扱う） ----
 export const ymd = (d: Date) =>
@@ -205,6 +205,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bank: '〇〇銀行 〇〇支店 普通 1234567 カ）サンプルウンソウ',
   taxRate: 10,
   reducedTaxRate: 8,
+  helperClientId: 'k-helper',
 }
 
 export const WEEKDAYS_MON_FIRST = [1, 2, 3, 4, 5, 6, 0]
@@ -356,6 +357,7 @@ function seed(): DB {
       { id: 'k2', name: 'B商事', color: '#10b981', officialName: 'B商事株式会社', honorific: '御中', zip: '210-0000', address: '神奈川県川崎市サンプル 2-2-2' },
       { id: 'k3', name: 'C通販', color: '#f59e0b', officialName: '株式会社C通販', honorific: '御中', zip: '272-0000', address: '千葉県市川市サンプル 3-3-3' },
       { id: 'k4', name: 'D食品', color: '#8b5cf6', officialName: 'D食品株式会社', honorific: '御中', zip: '330-0000', address: '埼玉県さいたま市サンプル 4-4-4' },
+      HELPER_SAMPLE_CLIENT,
     ],
     jobs: [],
     rates: [
@@ -472,6 +474,11 @@ const load = (): DB => {
       db.jobs = db.jobs.map((j) => (j.status || j.done === undefined ? j : (({ done, ...rest }) => ({ ...rest, status: done ? 'done' : 'open' }))(j)))
       // 初期の版で作った帳票は、月末集計の行の摘要に「　1,900個 × @120」と数量・単価が入っていた → それぞれの欄へ移す
       db.docs = db.docs.map((d) => ({ ...d, lines: d.lines.map(splitOldQtyText) }))
+      // 作業助手の請求先（未設定なら、サンプルの請求先を加えて設定する）
+      if (db.settings.helperClientId === undefined) {
+        if (!db.clients.some((c) => c.id === HELPER_SAMPLE_CLIENT.id)) db.clients = [...db.clients, HELPER_SAMPLE_CLIENT]
+        db.settings = { ...db.settings, helperClientId: HELPER_SAMPLE_CLIENT.id }
+      }
       return db
     }
   } catch {
@@ -518,6 +525,24 @@ export function useMonth(): [string, (m: string) => void] {
   return [month, setMonth]
 }
 
+/** 作業助手の案件の請求先（サンプル） */
+export const HELPER_SAMPLE_CLIENT = { id: 'k-helper', name: 'H倉庫', color: '#64748b', officialName: '株式会社H倉庫', honorific: '御中', zip: '144-0000', address: '東京都大田区サンプル 5-5-5' }
+/**
+ * 案件を作業助手（1日・半日）にする：案件名（積み地の欄）に「作業助手1日」などを入れ、請求先を自社情報で決めた作業助手の請求先にする。
+ * kind が undefined なら作業助手をやめる（案件名が作業助手のままなら空に戻す）
+ */
+export function withHelper<J extends Partial<Job>>(db: DB, j: J, kind: HelperKind | undefined): J {
+  const labels = Object.values(HELPER_LABEL) as string[]
+  const pickups = j.pickups ?? []
+  const nameIsHelper = !pickups.filter(Boolean).length || (pickups.length === 1 && labels.includes(pickups[0]))
+  if (!kind) return { ...j, helper: undefined, pickups: nameIsHelper && pickups.length ? [''] : pickups }
+  return {
+    ...j,
+    helper: kind,
+    pickups: nameIsHelper ? [HELPER_LABEL[kind]] : pickups,
+    clientId: db.settings.helperClientId || j.clientId || null,
+  }
+}
 /** 作業助手の種類の表示 */
 export const HELPER_LABEL = { full: '作業助手1日', half: '作業助手半日' } as const
 /** その日の作業助手の案件の数（キャンセルは除く） */

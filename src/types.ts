@@ -233,6 +233,8 @@ export interface Settings extends Stamped {
   bank: string // 振込先
   taxRate: number // %
   reducedTaxRate?: number // 軽減税率（%）。未設定なら8
+  /** 作業助手の案件の請求先（案件種別で作業助手を選ぶと自動で入る） */
+  helperClientId?: string
 }
 
 /** 案件ではないメモ用カード */
