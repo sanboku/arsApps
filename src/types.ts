@@ -211,6 +211,8 @@ export interface BillingDoc extends Stamped {
   noTax?: boolean
   /** 作成時の受注案件一覧の合計（金額＋立替金）。受注案件一覧がその後変わったかの判定に使う */
   sourceTotal?: number
+  /** 件名（例：12月分 配送料）。未設定なら月と種類から決まる既定の件名、空文字なら出さない */
+  subject?: string
   /** 送付状況 */
   sendStatus?: SendStatus
   sentAt?: string

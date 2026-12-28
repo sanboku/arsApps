@@ -128,7 +128,8 @@ export function buildDoc(db: DB, month: string, kind: BillingDoc['kind'], partyK
       const days = g.length > 1 ? `（${worked}日稼働）` : ''
       return { date, text: `${routeText(j)}${days}${kmText}${whoOf(j)}`, qty, unit: j.piece.unit, price: unitOf(j), advance, amount }
     }
-    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: 1, unit: '件', price: amount, advance, amount }
+    // 1件だけの行：スポット（チャーター）は「1式」、繰り返しの案件の1回だけの行は「1件」
+    if (g.length === 1) return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: 1, unit: j.seriesId ? '件' : '式', price: amount, advance, amount }
     return { date, text: `${routeText(j)}${caseText(j)}${kmText}${whoOf(j)}`, qty: g.length, unit: '回', price: amountOf(j), advance, amount }
   })
   lines.unshift(...monthlyLines(db, month, kind, partyKey))
@@ -220,6 +221,11 @@ export const docTotals = (doc: BillingDoc, taxRate: number, reducedRate = 8) => 
 }
 
 const TITLE = { invoice: '請求書', payment: '支払明細書' }
+/** 件名の既定（例：12月分 配送料／12月分 商品代金） */
+export const defaultSubject = (doc: Pick<BillingDoc, 'month' | 'kind' | 'taxIncluded'>) =>
+  `${+doc.month.slice(5, 7)}月分 ${doc.taxIncluded ? '商品代金' : doc.kind === 'invoice' ? '配送料' : '業務委託料'}`
+/** 帳票に出す件名（未設定なら既定、空なら出さない） */
+export const subjectOf = (doc: BillingDoc) => doc.subject ?? defaultSubject(doc)
 const MIN_ROWS = 8
 /** 会社ロゴ（public/company-logo.png。差し替えるときは同じ名前で置き換える） */
 export const LOGO_SRC = `${import.meta.env.BASE_URL}company-logo.png`
@@ -309,6 +315,7 @@ export default function DocEditor({ doc, settings, onChange, onRegenerate, onDup
       [`${doc.toName} ${doc.honorific}`, '', `No. ${doc.number}`],
       [doc.toAddress, '', `${isInvoice ? '請求日' : '発行日'} ${ymdJa(doc.issueDate)}`],
       ['', '', `${isInvoice ? '入金期日' : 'お支払予定日'} ${ymdJa(due)}`],
+      ...(subjectOf(doc) ? [[`件名：${subjectOf(doc)}`]] : []),
       [],
       ['日付', retail ? '品名' : '摘要', '数量', '単位', inc ? '単価（税込）' : '単価', retail ? '税率' : '立替金（税込）', `金額（${tx}）`],
       ...doc.lines.map((l) => [l.date, l.text, l.qty ?? '', l.unit ?? '', l.price ?? '', retail ? `${l.reduced ? reducedRate : settings.taxRate}%` : l.advance || '', l.amount]),
@@ -411,14 +418,21 @@ function DocSheet({ doc, settings, retail }: { doc: BillingDoc; settings: Settin
             <div>{settings.address}</div>
             <div>TEL {settings.tel}</div>
           </div>
-          <img className="doc-logo" src={LOGO_SRC} alt="" />
         </div>
       </div>
 
-      <h1 className="doc-title">{isInvoice ? '御請求書' : '支払明細書'}</h1>
+      {/* タイトルは中央、ロゴはその右（自社の情報の下）に大きめに */}
+      <div className="doc-title-row">
+        <span />
+        <h1 className="doc-title">{isInvoice ? '御請求書' : '支払明細書'}</h1>
+        <img className="doc-logo-lg" src={LOGO_SRC} alt="" />
+      </div>
 
       <div className="doc-sub">
-        <p className="doc-lead">{isInvoice ? '下記の通りご請求申し上げます。' : '下記の通りお支払いいたします。'}</p>
+        <div className="doc-sub-left">
+          {subjectOf(doc) && <p className="doc-subject"><span>件名</span>{subjectOf(doc)}</p>}
+          <p className="doc-lead">{isInvoice ? '下記の通りご請求申し上げます。' : '下記の通りお支払いいたします。'}</p>
+        </div>
         <table className="doc-kv">
           <tbody>
             <tr><th>{isInvoice ? '請求日' : '発行日'}</th><td>{ymdSlash(doc.issueDate)}</td></tr>
@@ -586,6 +600,7 @@ function DocEditForm({ draft, setDraft, original, settings, retail, onRegenerate
             <label className="field"><span>{isInvoice ? '請求書番号' : '明細番号'}</span><input value={doc.number} onChange={(e) => set('number', e.target.value)} /></label>
             <label className="field"><span>{isInvoice ? '請求日' : '発行日'}</span><input type="date" value={doc.issueDate} onChange={(e) => set('issueDate', e.target.value)} /></label>
             <label className="field"><span>{isInvoice ? '入金期日' : 'お支払予定日'}</span><input type="date" value={due} onChange={(e) => set('dueDate', e.target.value)} /></label>
+            <label className="field doc-form-subject"><span>件名（空欄にすると帳票に出ません）</span><input value={subjectOf(doc)} placeholder={defaultSubject(doc)} onChange={(e) => set('subject', e.target.value)} /></label>
             <label className="field"><span>消費税</span>
               <label className="inline"><input type="checkbox" checked={!!doc.noTax} onChange={(e) => set('noTax', e.target.checked)} />消費税なし{!isInvoice && '（免税のドライバーへの支払など）'}</label>
             </label>
