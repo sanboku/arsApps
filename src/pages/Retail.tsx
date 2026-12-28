@@ -352,7 +352,7 @@ export function RetailClientsPage({ store }: { store: Store }) {
 /** 雑貨の請求書の番号は「YYYYMM-G001」（G＝雑貨） */
 const nextRetailNumber = (docs: BillingDoc[], month: string) => nextNumber(docs, month, 'G')
 
-const newRetailDoc = (docs: BillingDoc[], month: string, clientId: string): BillingDoc => ({
+export const newRetailDoc = (docs: BillingDoc[], month: string, clientId: string): BillingDoc => ({
   id: uid(),
   month,
   kind: 'invoice',

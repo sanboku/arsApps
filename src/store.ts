@@ -327,9 +327,10 @@ const SEED_USERS: DB['users'] = [
   { id: 'u1', loginId: 'admin', password: 'password', name: '事務所 管理者' },
   { id: 'u2', loginId: 'staff', password: 'password', name: '事務 田村' },
 ]
-// 今月の1日〜来月末までの予定を、見やすい件数で用意する（社名・人名はすべて架空）
+// 先月の1日〜来月末までの予定を用意する。画面に出てくるパターン（案件種別・複数台・キャンセル・帳票の状態など）をひととおり含める（社名・人名はすべて架空）
 function seed(): DB {
   const m0 = monthStart(today())
+  const p0 = monthStart(addDays(m0, -1)) // 先月の1日
   const next = monthDays(addDays(monthDays(m0).at(-1)!, 1))
   const until = next.at(-1)! // 来月末
   const day = (n: number) => addDays(m0, n - 1) // 今月のn日
@@ -365,6 +366,8 @@ function seed(): DB {
       { id: 'r2', name: '年末増便（A物流）', clientId: 'k1', from: `${today().slice(0, 4)}-12-01`, to: `${today().slice(0, 4)}-12-31`, billAmount: 30000, payDefault: 21000, payByPayee: { 'company:c1': 22000 }, distance: 45, note: '12月限定。E運送は22,000円', pickups: ['A物流 東雲センター'], dropoffs: ['都内各所'], pickupTime: '07:30', dropoffTime: '15:00' },
       { id: 'r3', name: 'D食品 冷凍便', clientId: 'k4', from: '', to: '', billAmount: 22000, payDefault: 17000, payByPayee: {}, distance: 50, note: '', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00' },
       { id: 'r4', name: 'C通販 個配', clientId: 'k3', from: '', to: '', billAmount: 100, payDefault: 80, payByPayee: { 'company:c2': 75 }, note: '1個あたり。F急便は75円', mode: 'piece', unit: '個' },
+      { id: 'r5', name: '作業助手1日', clientId: 'k-helper', from: '', to: '', billAmount: 15000, payDefault: 12000, payByPayee: {}, note: '', pickups: ['作業助手1日'], dropoffs: [], pickupTime: '09:00' },
+      { id: 'r6', name: '作業助手半日', clientId: 'k-helper', from: '', to: '', billAmount: 8000, payDefault: 6000, payByPayee: {}, note: '', pickups: ['作業助手半日'], dropoffs: [], pickupTime: '13:00' },
     ],
     monthlyCases: [
       {
@@ -376,13 +379,13 @@ function seed(): DB {
       },
     ],
     monthlyEntries: [],
-    closedMonths: [],
+    closedMonths: [monthStart(addDays(monthStart(today()), -1)).slice(0, 7)], // 先月は締め済み
     docs: [],
     settings: DEFAULT_SETTINGS,
     ...seedRetail(),
     leaves: [],
     memos: [
-      { id: uid(), date: today(), driverId: null, time: '', text: 'A物流より12月の増便の打診あり', color: '#fde68a' },
+      { id: uid(), date: today(), driverId: null, time: '', text: `A物流より${+next[0].slice(5, 7)}月の増便の打診あり`, color: '#fde68a' },
       { id: uid(), date: addDays(today(), 1), driverId: 'd4', time: '13:00', text: '車両点検（午後）', color: '#bfdbfe' },
       { id: uid(), date: day(3), driverId: null, time: '', text: 'C通販 個配エリア拡大の相談（来月から）', color: '#fde68a' },
       { id: uid(), date: day(16), driverId: 'd3', time: '09:00', text: '佐藤さん 健康診断のため出発遅れ', color: '#fecaca' },
@@ -394,56 +397,137 @@ function seed(): DB {
     ],
   }
 
-  /** 繰り返しの案件を今月1日〜来月末まで作る */
-  const series = (type: SeriesType, rule: RecurRule, p: Partial<Job>) => {
+  /** 繰り返しの案件を先月1日〜来月末まで作る（シリーズIDを返す） */
+  const series = (type: SeriesType, rule: RecurRule, p: Partial<Job>, from = p0, to = until) => {
     const sid = uid()
-    for (const d of recurDates(m0, until, rule)) db.jobs.push(emptyJob({ ...p, date: d, seriesId: sid, seriesType: type, seriesRule: rule, seriesUntil: until }))
+    for (const d of recurDates(from, to, rule)) db.jobs.push(emptyJob({ ...p, date: d, seriesId: sid, seriesType: type, seriesRule: rule, seriesUntil: to }))
+    return sid
   }
-  // 固定業務：社員2名が平日毎日（社員なので支払額は0）
+  /** シリーズのうち、ある日のカードの内容を変える（代走・金額変更・キャンセルなど） */
+  const patch = (sid: string, date: string, p: Partial<Job>) => {
+    db.jobs = db.jobs.map((j) => (j.seriesId === sid && j.date === date ? { ...j, ...p } : j))
+  }
+  /** シリーズのうち、n番目（0始まり）の日付。範囲は月の中 */
+  const nth = (sid: string, month: string, n: number) => db.jobs.filter((j) => j.seriesId === sid && j.date.startsWith(month)).map((j) => j.date).sort()[n]
+  const M = m0.slice(0, 7)
+  const PM = p0.slice(0, 7)
+
+  // ---- 固定業務：社員2名が平日毎日（社員なので支払額は0） ----
   series('fixed', weekdays, { driverId: 'd1', clientId: 'k1', pickups: ['A物流 定期便'], dropoffs: [], pickupTime: '08:00', billAmount: 25000, payAmount: 0, distance: 60, rateId: 'r1' })
   series('fixed', weekdays, { driverId: 'd2', clientId: 'k2', pickups: ['B商事 午後便'], dropoffs: [], pickupTime: '13:00', billAmount: 18000, payAmount: 0, distance: 40 })
-  // 定期案件：個人委託（月水金）と、E運送の田中さん（火木・高速代あり）
-  series('regular', { ...weekdays, dows: [1, 3, 5] }, { driverId: 'd3', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['千葉市内'], pickupTime: '09:00', billAmount: 16000, payAmount: 12000, distance: 35 })
-  series('regular', { ...weekdays, dows: [2, 4] }, { driverId: 'd7', clientId: 'k4', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00', billAmount: 22000, payAmount: 17000, distance: 50, advance: 800, rateId: 'r3' })
 
-  // 月末集計案件：C通販の配送便を F急便の小林さんが平日毎日。金額はカードに持たず、月末に配送表の数量で精算
-  series('fixed', weekdays, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 配送便'], dropoffs: [], pickupTime: '10:00', monthlyId: 'm1' })
+  // ---- 定期案件 ----
+  // 個人委託の佐藤さん（月水金）。今月の1回は鈴木さんが代走
+  const sSato = series('regular', { ...weekdays, dows: [1, 3, 5] }, { driverId: 'd3', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['千葉市内'], pickupTime: '09:00', billAmount: 16000, payAmount: 12000, distance: 35 })
+  patch(sSato, nth(sSato, M, 4), { driverId: 'd4', note: '佐藤さん通院のため鈴木さんが代走' })
+  // E運送の田中さん（火木・高速代あり）。今月の2回は同じE運送の高橋さんが代走（支払明細はドライバーごとの行になる）
+  const sTanaka = series('regular', { ...weekdays, dows: [2, 4] }, { driverId: 'd7', clientId: 'k4', pickups: ['D食品 冷凍便'], dropoffs: [], pickupTime: '14:00', billAmount: 22000, payAmount: 17000, distance: 50, advance: 800, rateId: 'r3' })
+  patch(sTanaka, nth(sTanaka, M, 2), { driverId: 'd6' })
+  patch(sTanaka, nth(sTanaka, M, 5), { driverId: 'd6' })
+  // 隔週の定期案件（F急便の加藤さん・水曜・夕方）。今月の1回だけ金額を変えた日がある（別の行になる）
+  const sKato = series('regular', { ...weekdays, dows: [3], interval: 2 }, { driverId: 'd9', clientId: 'k2', pickups: ['B商事 本社'], dropoffs: ['大宮', '浦和'], pickupTime: '16:00', billAmount: 14000, payAmount: 10500, distance: 42 })
+  patch(sKato, nth(sKato, M, 1), { billAmount: 16000, payAmount: 12000, note: '荷量増のため増額' })
+  // 個配の定期案件（C通販・平日・F急便の小林さん）：数量 × 単価。数量0の日もある
+  const sPiece = series('regular', weekdays, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 個配'], dropoffs: ['市川市内'], pickupTime: '13:00', rateId: 'r4', piece: { unit: '個', qty: 0, billUnit: 100, payUnit: 75 } })
+  db.jobs = db.jobs.map((j, i) => (j.seriesId === sPiece && j.date < today() ? withPiece({ ...j, piece: { ...j.piece!, qty: [120, 95, 0, 140, 110, 80, 130][i % 7] } }) : j))
+  // 期間限定の定期案件：今月だけの年末増便（定番案件 r2）。E運送の高橋さん、月水金
+  series('regular', { ...weekdays, dows: [1, 3, 5] }, { driverId: 'd6', clientId: 'k1', pickups: ['A物流 東雲センター'], dropoffs: ['都内各所'], pickupTime: '07:30', dropoffTime: '15:00', billAmount: 30000, payAmount: 22000, distance: 45, rateId: 'r2' }, day(15), monthDays(m0).at(-1)!)
+
+  // ---- 月末集計案件：C通販の配送便。F急便の小林さんが平日毎日、今月の何日かは加藤さん ----
+  const sMonthly = series('fixed', weekdays, { driverId: 'd8', clientId: 'k3', pickups: ['C通販 配送便'], dropoffs: [], pickupTime: '10:00', monthlyId: 'm1' })
+  patch(sMonthly, nth(sMonthly, M, 3), { driverId: 'd9' })
+  patch(sMonthly, nth(sMonthly, M, 4), { driverId: 'd9' })
   db.monthlyEntries.push(
-    { id: uid(), month: m0.slice(0, 7), caseId: 'm1', driverId: 'd8', qty: { i1: 1850, i2: 42 }, adjust: 0, note: '配送表（前半分）', done: false },
+    // 先月：請求（先方データ）と支払（配送表）とも入力済み・完了。請求に調整額あり
+    { id: uid(), month: PM, caseId: 'm1', driverId: null, qty: { i1: 1900, i2: 45 }, adjust: -2000, note: '破損1件分を減額', done: true },
+    { id: uid(), month: PM, caseId: 'm1', driverId: 'd8', qty: { i1: 1880, i2: 44 }, adjust: 0, note: '', done: true },
+    // 今月：先方データは未入力（帳票に「先方データ未入力」の行が出る）。配送表は小林さんだけ途中まで入力、加藤さんは未入力
+    { id: uid(), month: M, caseId: 'm1', driverId: 'd8', qty: { i1: 1150, i2: 26 }, adjust: 0, note: '配送表（前半分）', done: false },
   )
 
-  // 単発の案件
-  const gid = uid()
+  // ---- スポット・複数台・複数日・作業助手・キャンセル ----
+  const g1 = uid() // 複数台（台数ごとに請求）
+  const g2 = uid() // 複数台（請求は定額）
+  const g3 = uid() // 複数台（2台目が担当者未定）
   db.jobs.push(
+    // 先月：伊藤さん（予定表に出さない個人委託）が1回だけ。高速代あり
+    emptyJob({ date: addDays(p0, 9), driverId: 'd5', clientId: 'k2', pickups: ['B商事 川崎倉庫'], dropoffs: ['町田'], pickupTime: '09:30', billAmount: 17000, payAmount: 12500, distance: 32, advance: 900 }),
+    // 先月：スポット（積み地・降ろし地が複数）
+    emptyJob({ date: addDays(p0, 13), driverId: 'd4', clientId: 'k1', pickups: ['A物流 東雲センター', '有明倉庫'], dropoffs: ['羽田', '品川'], pickupTime: '08:30', dropoffTime: '12:00', billAmount: 26000, payAmount: 19000, distance: 38, advance: 1300, note: '首都高利用' }),
+    // 今月：スポット（高速代あり）
     emptyJob({ date: day(6), driverId: 'd4', clientId: 'k1', pickups: ['A物流 東雲センター'], dropoffs: ['羽田'], pickupTime: '10:00', billAmount: 18000, payAmount: 13000, distance: 25, advance: 1200, note: '首都高利用' }),
-    emptyJob({ date: day(12), driverId: 'd8', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['船橋'], pickupTime: '07:00', groupId: gid, groupIndex: 1, billAmount: 15000, payAmount: 11000, distance: 20 }),
-    emptyJob({ date: day(12), driverId: 'd9', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['船橋'], pickupTime: '07:00', groupId: gid, groupIndex: 2, billAmount: 15000, payAmount: 11000, distance: 20 }),
-    emptyJob({ date: day(18), driverId: 'd4', clientId: 'k2', pickups: ['B商事 川崎倉庫'], dropoffs: ['横浜市内', '藤沢市'], pickupTime: '13:30', billAmount: 30000, payAmount: 22000, distance: 70, advance: 1500 }),
+    // 複数台（台数ごとに請求）：F急便の2名
+    emptyJob({ date: day(12), driverId: 'd8', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['船橋'], pickupTime: '07:00', groupId: g1, groupIndex: 1, billAmount: 15000, payAmount: 11000, distance: 20 }),
+    emptyJob({ date: day(12), driverId: 'd9', clientId: 'k3', pickups: ['C通販 市川DC'], dropoffs: ['船橋'], pickupTime: '07:00', groupId: g1, groupIndex: 2, billAmount: 15000, payAmount: 11000, distance: 20 }),
+    // 複数台（請求は案件全体で定額）：3台。請求額は1台目だけが持つ
+    emptyJob({ date: day(20), driverId: 'd3', clientId: 'k4', pickups: ['D食品 さいたま工場'], dropoffs: ['都内量販店'], pickupTime: '06:30', groupId: g2, groupIndex: 1, billPerCase: true, billAmount: 60000, payAmount: 15000, distance: 55 }),
+    emptyJob({ date: day(20), driverId: 'd4', clientId: 'k4', pickups: ['D食品 さいたま工場'], dropoffs: ['都内量販店'], pickupTime: '06:30', groupId: g2, groupIndex: 2, billPerCase: true, billAmount: 0, payAmount: 15000, distance: 55 }),
+    emptyJob({ date: day(20), driverId: 'd6', clientId: 'k4', pickups: ['D食品 さいたま工場'], dropoffs: ['都内量販店'], pickupTime: '06:30', groupId: g2, groupIndex: 3, billPerCase: true, billAmount: 0, payAmount: 16000, distance: 55 }),
+    // 複日の案件（3日間）
+    emptyJob({ date: day(16), days: 3, driverId: 'd4', clientId: 'k2', pickups: ['B商事 川崎倉庫'], dropoffs: ['名古屋', '大阪'], pickupTime: '06:00', billAmount: 120000, payAmount: 90000, distance: 980, advance: 18600, note: '長距離。高速代・宿泊は立替' }),
+    // スポット（積み地・降ろし地が複数）
+    emptyJob({ date: day(18), driverId: 'd3', clientId: 'k2', pickups: ['B商事 川崎倉庫'], dropoffs: ['横浜市内', '藤沢市'], pickupTime: '13:30', billAmount: 30000, payAmount: 22000, distance: 70, advance: 1500 }),
+    // キャンセル3種（キャンセル料のあるものは金額を入れる）
+    emptyJob({ date: day(9), driverId: 'd3', clientId: 'k1', pickups: ['A物流 スポット便'], dropoffs: ['川口'], pickupTime: '15:00', billAmount: 0, payAmount: 0, status: 'cancel', note: '前日に先方都合でキャンセル' }),
+    emptyJob({ date: day(10), driverId: 'd6', clientId: 'k2', pickups: ['B商事 本社'], dropoffs: ['千葉'], pickupTime: '10:00', billAmount: 5000, payAmount: 3000, status: 'cancelPickup', note: '積み地で荷物なし。キャンセル料5,000円' }),
+    emptyJob({ date: day(11), driverId: 'd9', clientId: 'k4', pickups: ['D食品 冷凍便（臨時）'], dropoffs: ['横浜'], pickupTime: '11:00', billAmount: 10000, payAmount: 7000, status: 'cancelDepart', note: '出発後に先方都合で中止。半額請求' }),
+    // 複数台で、2台目の担当者が未定
+    emptyJob({ date: addDays(today(), 4), driverId: 'd7', clientId: 'k1', pickups: ['A物流 東雲センター'], dropoffs: ['千葉市内'], pickupTime: '08:00', groupId: g3, groupIndex: 1, billAmount: 20000, payAmount: 15000, distance: 40 }),
+    emptyJob({ date: addDays(today(), 4), driverId: null, clientId: 'k1', pickups: ['A物流 東雲センター'], dropoffs: ['千葉市内'], pickupTime: '08:00', groupId: g3, groupIndex: 2, billAmount: 20000, payAmount: 15000, distance: 40, note: '2台目の担当を手配中' }),
+    // 担当者未定のスポット
     emptyJob({ date: addDays(today(), 2), driverId: null, clientId: 'k2', pickups: ['B商事 本社'], dropoffs: ['大宮'], pickupTime: '14:00', billAmount: 20000, payAmount: 15000, note: '担当未定・要調整' }),
+    // スポット（会社のドライバー）・業務名だけ（降ろし地なし）
     emptyJob({ date: addDays(today(), 3), driverId: 'd6', clientId: 'k1', pickups: ['A物流 スポット便'], dropoffs: [], pickupTime: '09:00', billAmount: 20000, payAmount: 15000, distance: 30 }),
+    // 来月：スポット（請求先未設定のまま・時間未設定）
+    emptyJob({ date: addDays(next[0], 7), driverId: null, clientId: null, pickups: ['引越し手伝い（問い合わせ中）'], dropoffs: [], note: '請求先・金額は未定' }),
   )
+  // 作業助手（1日・半日）：H倉庫。日によって件数が違う
+  const helper = (date: string, kind: HelperKind, driverId: string | null, pay: number) =>
+    db.jobs.push(emptyJob(withHelper(db, { date, driverId, pickupTime: kind === 'full' ? '09:00' : '13:00', billAmount: kind === 'full' ? 15000 : 8000, payAmount: pay, rateId: kind === 'full' ? 'r5' : 'r6' }, kind)))
+  helper(addDays(p0, 20), 'full', 'd4', 12000)
+  helper(day(5), 'full', 'd3', 12000)
+  helper(day(5), 'full', 'd4', 12000)
+  helper(day(5), 'half', 'd9', 6000)
+  helper(day(19), 'half', 'd3', 6000)
+  helper(addDays(today(), 1), 'full', 'd9', 12000)
+  helper(addDays(today(), 1), 'half', null, 6000)
+  helper(addDays(today(), 1), 'half', null, 6000)
 
-  // 過去の案件は完了済みにしておく
-  db.jobs = db.jobs.map((j) => (j.date < today() ? { ...j, status: 'done' as const } : j))
+  // 過去の案件は完了済みにしておく（キャンセルはそのまま。昨日の1件だけ未完了のまま残す）
+  const yesterday = addDays(today(), -1)
+  let leftOpen = false
+  db.jobs = db.jobs.map((j) => {
+    if (j.date >= today() || j.status) return j
+    if (!leftOpen && j.date === yesterday && !j.monthlyId) { leftOpen = true; return j }
+    return { ...j, status: 'done' as const }
+  })
 
-  // 休暇：案件のない日に入れる
+  // 休暇：案件のない日に入れる（通常休暇・希望休、社員・個人・会社のドライバー）
   const free = (driverId: string, from: string) => {
-    for (let d = from; d <= until; d = addDays(d, 1)) if (!db.jobs.some((j) => j.driverId === driverId && j.date === d)) return d
+    for (let d = from; d <= until; d = addDays(d, 1)) if (!db.jobs.some((j) => j.driverId === driverId && covers(j, d))) return d
     return from
   }
   db.leaves.push(
     { id: uid(), driverId: 'd1', date: free('d1', addDays(weekStart(today()), 5)) },
+    { id: uid(), driverId: 'd1', date: free('d1', addDays(p0, 5)) },
+    { id: uid(), driverId: 'd2', date: free('d2', day(8)), kind: 'request' },
     { id: uid(), driverId: 'd3', date: free('d3', addDays(today(), 1)), kind: 'request' },
     { id: uid(), driverId: 'd4', date: free('d4', addDays(today(), 2)) },
+    { id: uid(), driverId: 'd7', date: free('d7', addDays(today(), 5)) },
   )
+  // 帳票などの、ほかの画面の初期データを足す（帳票は sampleDocs.ts）
+  for (const f of seedSteps) f(db)
   return db
 }
+/** 初期データを作った後に行う処理（帳票の作成など。画面側のモジュールから登録する） */
+const seedSteps: ((db: DB) => void)[] = []
+export const addSeedStep = (f: (db: DB) => void) => { seedSteps.push(f) }
 
-const KEY = 'arsapps-db-v3' // データ構造を変えたらバージョンを上げる（サンプル版は初期データに戻る）
+const KEY = 'arsapps-db-v4' // データ構造を変えたらバージョンを上げる（サンプル版は初期データに戻る）
 const load = (): DB => {
   try {
     // 古い形式のデータは使わないので消しておく
-    for (const old of ['arsapps-db-v1', 'arsapps-db-v2']) localStorage.removeItem(old)
+    for (const old of ['arsapps-db-v1', 'arsapps-db-v2', 'arsapps-db-v3']) localStorage.removeItem(old)
     const raw = localStorage.getItem(KEY)
     if (raw) {
       // 後から追加した項目は既定値で補う

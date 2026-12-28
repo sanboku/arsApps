@@ -39,7 +39,8 @@ const shot = (p, name, opts = {}) => p.screenshot({ path: path.join(D, name), ..
   await cancel()
   await p.locator('.toolbar input[type=date]').fill(new Date().toISOString().slice(0, 8) + '12')
   await p.waitForTimeout(200)
-  await p.locator('.job', { hasText: '小林' }).first().click()
+  // 複数台案件（12日のC通販 市川DC 〜 船橋・2台）
+  await p.locator('.job', { hasText: '市川DC 〜 船橋' }).first().click()
   await shot(p, 'job-edit-multi.png')
   await cancel()
   await p.getByRole('button', { name: '今日', exact: true }).click()
