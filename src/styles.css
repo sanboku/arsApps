@@ -943,3 +943,8 @@ select[class^="send-"] { width: 100px; }
 .sched tr.row-helper .helper-num { display: inline-block; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--acc); color: #fff; font-weight: 700; font-size: 12px; }
 .badge.helper-badge { background: #fff7e6; color: #8a5a00; }
 .filterbar input.q.q-wide, input.q.q-wide { width: 300px; }
+
+/* 新しい版の案内（autoReload.ts） */
+.update-banner { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000; background: var(--acc); color: #fff; padding: 10px 16px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.2); font-size: 13px; display: flex; align-items: center; gap: 10px; }
+.update-banner button { background: #fff; color: var(--acc); border: none; border-radius: 999px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
+@media print { .update-banner { display: none !important; } }

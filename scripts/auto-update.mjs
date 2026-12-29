@@ -1,8 +1,9 @@
-// 自動更新つき開発サーバー（npm run auto）
-// - アプリ（Vite）を起動し、ブラウザを開く
-// - 一定間隔で GitHub を確認し、新しい修正があれば取り込む（git pull --ff-only）
-// - 画面のファイルが変わるとブラウザは自動で再読み込みされる（Vite の機能）
-// - package.json / package-lock.json が変わったときは npm install してから再起動する
+// 自動更新つきでアプリを起動する（npm run auto）
+// - アプリをビルドして（npm run build）、動作の軽い「完成版」として起動し、ブラウザを開く
+//   （開発用サーバー npm run dev は確認用の処理が多く、5〜10倍ほど重いので使わない）
+// - 一定間隔で GitHub を確認し、新しい修正があれば取り込む（git pull --ff-only）→ ビルドし直して再起動
+// - ブラウザの画面は、新しい版になると自動で再読み込みされる（入力中の画面があるときは案内だけ出す。src/main.tsx）
+// - package.json / package-lock.json が変わったときは npm install してからビルドする
 // Windows / Mac / Linux 共通で動くよう Node.js だけで書いている。
 import { execSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -16,15 +17,29 @@ const log = (msg) => console.log(`\x1b[36m[自動更新 ${time()}]\x1b[0m ${msg}
 const warn = (msg) => console.log(`\x1b[33m[自動更新 ${time()}]\x1b[0m ${msg}`)
 const git = (args) => execSync(`git ${args}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
+const PORT = process.env.PORT ?? '5173' // 以前の開発用サーバーと同じアドレス（http://localhost:5173）
+
 let vite = null
 let firstStart = true
+/** ビルドする。失敗したら false（前の版のまま動かし続ける） */
+function build() {
+  try {
+    log('アプリをビルドしています（npm run build）…')
+    execSync('npm run build', { stdio: 'inherit' })
+    return true
+  } catch {
+    warn('ビルドに失敗しました。前の版のまま動かします。')
+    return false
+  }
+}
 function startVite() {
   if (!existsSync(VITE)) {
     log('部品をインストールしています（npm install）…')
     execSync('npm install', { stdio: 'inherit' })
   }
-  // 初回だけブラウザを開く。node で直接起動すると、再起動時に確実に止められる
-  vite = spawn(process.execPath, [VITE, ...(firstStart ? ['--open'] : [])], { stdio: 'inherit' })
+  if (!existsSync(join('dist', 'index.html')) && !build()) process.exit(1)
+  // 完成版（dist）を配信する。初回だけブラウザを開く。node で直接起動すると、再起動時に確実に止められる
+  vite = spawn(process.execPath, [VITE, 'preview', '--port', PORT, '--strictPort', ...(firstStart ? ['--open'] : [])], { stdio: 'inherit' })
   firstStart = false
 }
 function stopVite() {
@@ -74,12 +89,15 @@ async function check() {
     warned = ''
     log(`最新版を取り込みました：${git('log -1 --format=%s')}`)
     if (changed.some((f) => f === 'package.json' || f === 'package-lock.json')) {
-      log('使う部品が変わったので、インストールしてアプリを再起動します…')
-      await stopVite()
+      log('使う部品が変わったので、インストールします…')
       execSync('npm install', { stdio: 'inherit' })
-      startVite()
     }
-    log('ブラウザの画面は自動で更新されます（変わらない場合は Ctrl+Shift+R で再読み込み）。')
+    // ビルドし直して、完成版を再起動する（ビルドに失敗したら前の版のまま）
+    if (build()) {
+      await stopVite()
+      startVite()
+      log('ブラウザの画面は自動で更新されます（変わらない場合は Ctrl+Shift+R で再読み込み）。')
+    }
   } catch (e) {
     warnOnce(`error:${e.message}`, `更新の確認に失敗しました（ネットワークを確認してください）：${String(e.stderr || e.message).trim().split('\n')[0]}`)
   } finally {
@@ -96,5 +114,8 @@ process.on('SIGTERM', shutdown)
 
 log(`起動します。${INTERVAL_SEC}秒ごとに GitHub の最新版を確認します（止めるときは Ctrl+C）。`)
 await check()
-startVite()
+if (firstStart) {
+  build()
+  startVite()
+}
 setInterval(check, INTERVAL_SEC * 1000)
